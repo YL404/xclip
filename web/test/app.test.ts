@@ -387,3 +387,63 @@ test("edit dialog sends (id, patch) and updates the reader", async () => {
     await app.cleanup();
   }
 });
+
+test("unsupported files show Quick Look when supported and invoke client.quickLook", async () => {
+  const quickLooked: string[] = [];
+  const app = await mountApp({
+    get: async () => ({
+      ...baseEntry,
+      assets: [{ ...baseEntry.assets[0], id: "pdf", path: "参考.pdf", readable: false }],
+    }),
+    quickLook: async (assetID) => {
+      quickLooked.push(assetID);
+    },
+  });
+  try {
+    app.$(".card").click();
+    await until(() => app.window.document.querySelector('[data-quicklook="pdf"]'));
+    app.$<HTMLButtonElement>('[data-quicklook="pdf"]').click();
+    await until(() => quickLooked.length === 1);
+    assert.deepEqual(quickLooked, ["pdf"]);
+  } finally {
+    await app.cleanup();
+  }
+});
+
+test("search aborts superseded in-flight requests and theme toggle syncs native theme", async () => {
+  const signals: Array<{ query: string; signal?: AbortSignal }> = [];
+  const themes: string[] = [];
+  const app = await mountApp({
+    search: (query, _tags, _kind, signal) => {
+      signals.push({ query, signal });
+      if (!query) return Promise.resolve([{ ...baseEntry, matches: [] }]);
+      return new Promise((resolve) => {
+        setTimeout(() => resolve([{ ...baseEntry, matches: [] }]), 40);
+      });
+    },
+    setTheme: async (mode) => {
+      themes.push(mode);
+    },
+  });
+  try {
+    const input = app.$<HTMLInputElement>("#search");
+    input.value = "first";
+    input.dispatchEvent(new app.window.Event("input", { bubbles: true }));
+    await until(() => signals.some((item) => item.query === "first"));
+    const firstSignal = signals.find((item) => item.query === "first")?.signal;
+    assert.ok(firstSignal);
+    assert.equal(firstSignal.aborted, false);
+
+    input.value = "second";
+    input.dispatchEvent(new app.window.Event("input", { bubbles: true }));
+    await until(() => signals.some((item) => item.query === "second"));
+    assert.equal(firstSignal.aborted, true);
+
+    const beforeCount = themes.length;
+    app.$<HTMLButtonElement>("#theme").click();
+    await until(() => themes.length > beforeCount);
+    assert.ok(themes.at(-1) === "dark" || themes.at(-1) === "light");
+  } finally {
+    await app.cleanup();
+  }
+});

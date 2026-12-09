@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/YL404/xclip/internal/core"
 )
 
 func TestPreviewUsesOwnedVideoAndValidatesCache(t *testing.T) {
@@ -73,5 +75,96 @@ func TestPreviewUsesOwnedVideoAndValidatesCache(t *testing.T) {
 	MediaHandler(runtime).ServeHTTP(response, httptest.NewRequest("GET", "xclip-media://localhost/unknown?preview=1", nil))
 	if response.Code != 404 {
 		t.Fatalf("未知附件不应暴露缓存: %d", response.Code)
+	}
+}
+
+func TestQuickLookPreparesReadOnlyCopyWithOriginalName(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	source := filepath.Join(root, "spec.pdf")
+	original := []byte("%PDF-1.7\nsample")
+	if err := os.WriteFile(source, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runtime := NewRuntime(filepath.Join(root, "library"))
+	defer runtime.Close()
+	entry, err := runtime.Library().Import(ctx, []string{source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := entry.Assets[0]
+
+	if _, err := runtime.quickLookPath(ctx, "unknown"); err == nil {
+		t.Fatal("未知附件不应生成 Quick Look 路径")
+	}
+	target, err := runtime.quickLookPath(ctx, asset.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(target) != "spec.pdf" {
+		t.Fatalf("应保留原始扩展名，实际为 %q", target)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("Quick Look 副本内容不一致: %v", err)
+	}
+	origInfo, err := os.Stat(asset.LocalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyInfo, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(origInfo, copyInfo) {
+		t.Fatal("Quick Look 副本不得与库内原件共享 inode")
+	}
+	if copyInfo.Mode().Perm()&0o222 != 0 {
+		t.Fatalf("Quick Look 副本应为只读，实际权限 %o", copyInfo.Mode().Perm())
+	}
+	again, err := runtime.quickLookPath(ctx, asset.ID)
+	if err != nil || again != target {
+		t.Fatalf("重复请求应复用同一缓存路径: %q vs %q (%v)", again, target, err)
+	}
+}
+
+func TestLibraryDBWatchHelpers(t *testing.T) {
+	for _, name := range []string{"library.db", "library.db-wal", "library.db-journal", "library.db-shm"} {
+		if !isLibraryDBFile(name) {
+			t.Errorf("%s 应被识别为数据库文件", name)
+		}
+	}
+	for _, name := range []string{"blobs", "cache/previews/a.jpg", "xclip.db", "notes.txt"} {
+		if isLibraryDBFile(name) {
+			t.Errorf("%s 不应被识别为数据库文件", name)
+		}
+	}
+
+	ctx := context.Background()
+	libRoot := filepath.Join(t.TempDir(), "library")
+	runtime := NewRuntime(libRoot)
+	defer runtime.Close()
+
+	var last int64
+	if runtime.checkDataVersion(ctx, &last) {
+		t.Fatal("首次初始化版本号不应误报变更")
+	}
+	if runtime.checkDataVersion(ctx, &last) {
+		t.Fatal("无外部写入时不应报告变更")
+	}
+
+	other, err := core.Open(ctx, libRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := other.Import(ctx, core.Import{Title: "CLI 写入", Text: "hello", TextName: "note.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if !runtime.checkDataVersion(ctx, &last) {
+		t.Fatal("其他连接提交后应检测到数据版本变化")
+	}
+	if runtime.checkDataVersion(ctx, &last) {
+		t.Fatal("再次检查无新提交时不应重复触发")
 	}
 }

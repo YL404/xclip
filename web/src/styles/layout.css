@@ -385,3 +385,20 @@
 .mobile-menu {
   display: none !important;
 }
+
+/* 失焦窗口弱化侧栏选中态，贴合 macOS 原生窗口表现 */
+:root[data-mygo-window-inactive] .sidebar .nav-item.active {
+  background: var(--hover);
+  color: var(--secondary);
+}
+
+:root[data-mygo-window-inactive] .sidebar .nav-item.active svg,
+:root[data-mygo-window-inactive] .sidebar .nav-item.active .count {
+  color: var(--muted);
+}
+
+:root[data-mygo-window-inactive] .sidebar .nav-item.active .tag-dot,
+:root[data-mygo-window-inactive] .local-dot {
+  background: var(--muted);
+  box-shadow: none;
+}

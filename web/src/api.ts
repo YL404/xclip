@@ -1,11 +1,11 @@
-import { onFileDrop } from "mygo-runtime";
+import { isMyGo, onFileDrop, runtime } from "mygo-runtime";
 import { Library, events } from "./mygo";
 import type { Entry, Patch, Preview, SearchResult, Tag } from "./mygo";
 
 export type Unsubscribe = () => void;
 
 export interface LibraryClient {
-  search(query: string, tags: string[], kind: string): Promise<SearchResult[]>;
+  search(query: string, tags: string[], kind: string, signal?: AbortSignal): Promise<SearchResult[]>;
   get(id: string): Promise<Entry>;
   text(id: string, path: string): Promise<string>;
   tags(): Promise<Tag[]>;
@@ -15,6 +15,8 @@ export interface LibraryClient {
   chooseFilesAndImport(): Promise<Entry>;
   copy(value: string): Promise<void>;
   reveal(assetID: string): Promise<void>;
+  quickLook?: (assetID: string) => Promise<void>;
+  setTheme?: (mode: "light" | "dark" | "system") => Promise<void>;
   preview(assetID: string): Promise<Preview>;
   cachePreview(assetID: string, poster: string, duration: number): Promise<void>;
   onLibraryChanged(listener: () => void): Unsubscribe;
@@ -22,8 +24,11 @@ export interface LibraryClient {
 }
 
 export function createMyGoClient(): LibraryClient {
+  const inMyGo = isMyGo();
+  const canQuickLook = inMyGo && runtime().platform === "darwin";
   return {
-    search: (query, tags, kind) => Library.search(query, tags, kind),
+    search: (query, tags, kind, signal) =>
+      (signal ? Library.search.with({ signal }) : Library.search)(query, tags, kind),
     get: (id) => Library.get(id),
     text: (id, path) => Library.text(id, path),
     tags: () => Library.tags(),
@@ -33,6 +38,8 @@ export function createMyGoClient(): LibraryClient {
     chooseFilesAndImport: () => Library.chooseFilesAndImport(),
     copy: (value) => Library.copy(value),
     reveal: (assetID) => Library.reveal(assetID),
+    quickLook: canQuickLook ? (assetID) => Library.quickLook(assetID) : undefined,
+    setTheme: inMyGo ? (mode) => Library.setTheme(mode) : undefined,
     preview: (assetID) => Library.preview(assetID),
     cachePreview: (assetID, poster, duration) => Library.cachePreview(assetID, poster, duration),
     onLibraryChanged: (listener) => {

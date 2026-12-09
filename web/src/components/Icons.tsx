@@ -22,7 +22,8 @@ export type IconName =
   | "info"
   | "plus"
   | "chevron"
-  | "refresh";
+  | "refresh"
+  | "eye";
 
 export function assetIconName(kind: string): IconName {
   if (kind === "code") return "code";
@@ -129,6 +130,10 @@ export function IconSprite() {
         </symbol>
         <symbol id="i-refresh" viewBox="0 0 24 24">
           <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+        </symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24">
+          <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+          <circle cx="12" cy="12" r="3" />
         </symbol>
       </defs>
     </svg>

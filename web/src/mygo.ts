@@ -82,8 +82,12 @@ export const Library = {
   get: bind<[string], Entry>("Library.Get", (id: string) => [id]),
   import: bind<[string[]], Entry>("Library.Import", (paths: string[]) => [paths]),
   preview: bind<[string], Preview>("Library.Preview", (id: string) => [id]),
+  /** QuickLook 使用 macOS 快速查看面板预览库内原件的只读副本。 */
+  quickLook: bind<[string], void>("Library.QuickLook", (assetID: string) => [assetID]),
   reveal: bind<[string], void>("Library.Reveal", (assetID: string) => [assetID]),
   search: bind<[string, string[], string], SearchResult[]>("Library.Search", (query: string, tags: string[], kind: string) => [query, tags, kind]),
+  /** SetTheme 同步原生窗口与系统弹窗的深浅外观。 */
+  setTheme: bind<[string], void>("Library.SetTheme", (mode: string) => [mode]),
   tags: bind<[], Tag[]>("Library.Tags", () => []),
   text: bind<[string, string], string>("Library.Text", (id: string, path: string) => [id, path]),
   update: bind<[string, Patch], Entry>("Library.Update", (id: string, patch: Patch) => [id, patch]),

@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,7 +32,8 @@ func (r *Runtime) Library() *Library {
 	return &Library{runtime: r}
 }
 
-// Watch 每 2 秒检查其他进程的提交，发现变化后广播 library:changed。
+// Watch 监听内容库数据库文件变动，发现其他进程提交后立即广播 library:changed；
+// 若当前环境无法启用系统文件监听，则自动回退到 2 秒轮询。
 func (r *Runtime) Watch(ctx context.Context) {
 	var last int64
 	if store, err := r.store(ctx); err == nil {
@@ -38,6 +41,52 @@ func (r *Runtime) Watch(ctx context.Context) {
 			last = version
 		}
 	}
+	if mygo.App.IsReady() {
+		watcher, err := mygo.WatchFiles(ctx, r.root, mygo.FileWatchOptions{
+			Debounce:     80 * time.Millisecond,
+			PollInterval: 2 * time.Second,
+			Ignore: func(rel string, isDir bool) bool {
+				return isDir || !isLibraryDBFile(rel)
+			},
+		})
+		if err == nil {
+			defer watcher.Close()
+			for {
+				if _, err := watcher.Next(ctx); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					break
+				}
+				r.checkDataVersion(ctx, &last)
+			}
+		}
+	}
+	r.pollWatch(ctx, &last)
+}
+
+func isLibraryDBFile(rel string) bool {
+	return rel == "library.db" || strings.HasPrefix(rel, "library.db-")
+}
+
+func (r *Runtime) checkDataVersion(ctx context.Context, last *int64) bool {
+	store, err := r.store(ctx)
+	if err != nil {
+		return false
+	}
+	version, err := store.DataVersion(ctx)
+	if err != nil {
+		return false
+	}
+	changed := *last != 0 && version != *last
+	*last = version
+	if changed {
+		LibraryChanged.Broadcast(struct{}{})
+	}
+	return changed
+}
+
+func (r *Runtime) pollWatch(ctx context.Context, last *int64) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -46,18 +95,7 @@ func (r *Runtime) Watch(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
-		store, err := r.store(ctx)
-		if err != nil {
-			continue
-		}
-		version, err := store.DataVersion(ctx)
-		if err != nil {
-			continue
-		}
-		if last != 0 && version != last {
-			LibraryChanged.Broadcast(struct{}{})
-		}
-		last = version
+		r.checkDataVersion(ctx, last)
 	}
 }
 
@@ -205,5 +243,29 @@ func (l *Library) Reveal(ctx context.Context, assetID string) error {
 		return err
 	}
 	mygo.Shell.ShowItemInFolder(path)
+	return nil
+}
+
+// QuickLook 使用 macOS 快速查看面板预览库内原件的只读副本。
+func (l *Library) QuickLook(ctx context.Context, assetID string) error {
+	path, err := l.runtime.quickLookPath(ctx, assetID)
+	if err != nil {
+		return err
+	}
+	return mygo.Shell.PreviewItem(path)
+}
+
+// SetTheme 同步原生窗口与系统弹窗的深浅外观。
+func (l *Library) SetTheme(mode string) error {
+	switch mode {
+	case "light":
+		mygo.Theme.SetSource(mygo.ThemeLight)
+	case "dark":
+		mygo.Theme.SetSource(mygo.ThemeDark)
+	case "", "system":
+		mygo.Theme.SetSource(mygo.ThemeSystem)
+	default:
+		return fmt.Errorf("不支持的主题模式: %s", mode)
+	}
 	return nil
 }

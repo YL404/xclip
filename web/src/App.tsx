@@ -101,7 +101,8 @@ export function App({ client }: AppProps) {
 
   useEffect(() => {
     applyTheme(theme);
-  }, [theme]);
+    void client.setTheme?.(theme).catch(() => {});
+  }, [client, theme]);
 
   useEffect(() => {
     return () => {
@@ -213,16 +214,21 @@ export function App({ client }: AppProps) {
       return;
     }
 
+    const controller = new AbortController();
     client
-      .search(query, selectedTags, kind)
+      .search(query, selectedTags, kind, controller.signal)
       .then((found) => {
-        if (seq !== searchSeq.current) return;
+        if (controller.signal.aborted || seq !== searchSeq.current) return;
         setResults(found);
         setResultsError(null);
       })
       .catch((error: unknown) => {
-        if (seq === searchSeq.current) setResultsError(String(error));
+        if (controller.signal.aborted || seq !== searchSeq.current) return;
+        setResultsError(String(error));
       });
+    return () => {
+      controller.abort();
+    };
   }, [client, catalog, catalogLoaded, query, selectedTags, kind]);
 
   const openEntry = useCallback(
@@ -713,6 +719,13 @@ export function App({ client }: AppProps) {
         onRevealAsset={(assetID) => {
           void client.reveal(assetID).catch((error: unknown) => notify(String(error)));
         }}
+        onQuickLookAsset={
+          client.quickLook
+            ? (assetID) => {
+                void client.quickLook?.(assetID).catch((error: unknown) => notify(String(error)));
+              }
+            : undefined
+        }
         onFilterTag={(slug) => {
           closeReader();
           toggleTag(slug);

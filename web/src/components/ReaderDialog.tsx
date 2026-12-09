@@ -36,6 +36,7 @@ interface ReaderDialogProps {
   onCopyEntryID: (id: string) => Promise<boolean>;
   onCopyText: (value: string, label: string) => Promise<boolean>;
   onRevealAsset: (assetID: string) => void;
+  onQuickLookAsset?: (assetID: string) => void;
   onFilterTag: (slug: string) => void;
   onNotify: (message: string) => void;
   onConsumeAutoplay: () => void;
@@ -95,13 +96,25 @@ function AssetActions({
   asset,
   onCopyPath,
   onReveal,
+  onQuickLook,
 }: {
   asset: Asset;
   onCopyPath: (asset: Asset) => void;
   onReveal: (assetID: string) => void;
+  onQuickLook?: (assetID: string) => void;
 }) {
   return (
     <>
+      {onQuickLook && (
+        <button
+          class="soft-button"
+          data-quicklook={asset.id}
+          onClick={() => onQuickLook(asset.id)}
+        >
+          <Icon name="eye" />
+          快速查看
+        </button>
+      )}
       <button
         class="soft-button"
         data-copy-path={asset.id}
@@ -340,6 +353,7 @@ function DocumentPane({
   onCopySource,
   onCopyPath,
   onReveal,
+  onQuickLook,
   onSelectAsset,
 }: {
   entry: Entry;
@@ -352,6 +366,7 @@ function DocumentPane({
   onCopySource: () => void;
   onCopyPath: (asset: Asset) => void;
   onReveal: (assetID: string) => void;
+  onQuickLook?: (assetID: string) => void;
   onSelectAsset: (assetID: string) => void;
 }) {
   const articleRef = useRef<HTMLElement>(null);
@@ -419,7 +434,12 @@ function DocumentPane({
         />
       )}
       <div class="reader-meta-actions">
-        <AssetActions asset={asset} onCopyPath={onCopyPath} onReveal={onReveal} />
+        <AssetActions
+          asset={asset}
+          onCopyPath={onCopyPath}
+          onReveal={onReveal}
+          onQuickLook={onQuickLook}
+        />
       </div>
       <EntryMetaDetails entry={entry} onCopyEntryID={onCopyEntryID} />
     </div>
@@ -441,6 +461,7 @@ export function ReaderDialog({
   onCopyEntryID,
   onCopyText,
   onRevealAsset,
+  onQuickLookAsset,
   onFilterTag,
   onNotify,
   onConsumeAutoplay,
@@ -769,6 +790,7 @@ export function ReaderDialog({
             onCopySource={handleCopyCurrentText}
             onCopyPath={handleCopyPath}
             onReveal={onRevealAsset}
+            onQuickLook={onQuickLookAsset}
             onSelectAsset={onSelectAsset}
           />
         </>
@@ -810,6 +832,7 @@ export function ReaderDialog({
                   asset={viewModel.asset}
                   onCopyPath={handleCopyPath}
                   onReveal={onRevealAsset}
+                  onQuickLook={onQuickLookAsset}
                 />
               </div>
             </div>
@@ -876,6 +899,7 @@ export function ReaderDialog({
           onCopySource={handleCopyCurrentText}
           onCopyPath={handleCopyPath}
           onReveal={onRevealAsset}
+          onQuickLook={onQuickLookAsset}
           onSelectAsset={onSelectAsset}
         />
       );
@@ -891,6 +915,7 @@ export function ReaderDialog({
               asset={viewModel.asset}
               onCopyPath={handleCopyPath}
               onReveal={onRevealAsset}
+              onQuickLook={onQuickLookAsset}
             />
           </div>
         </div>

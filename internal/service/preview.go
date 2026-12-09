@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/jpeg"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -108,4 +109,59 @@ func writePreview(path string, data []byte) error {
 		return closeErr
 	}
 	return os.Rename(file.Name(), path)
+}
+
+// quickLookPath 为无扩展名的内容寻址原件准备带原始文件名的只读缓存副本，避免 Quick Look 修改库内原件。
+func (r *Runtime) quickLookPath(ctx context.Context, assetID string) (string, error) {
+	source, name, err := r.serve(ctx, assetID)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(source)
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	if base == "" || base == "." || base == ".." {
+		base = filepath.Base(source)
+	}
+	target := filepath.Join(r.root, "cache", "quicklook", filepath.Base(source), base)
+	if existing, err := os.Stat(target); err == nil && existing.Mode().IsRegular() && existing.Size() == info.Size() {
+		return target, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return "", err
+	}
+	if err := copyReadOnly(source, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+func copyReadOnly(source, target string) error {
+	input, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	temp, err := os.CreateTemp(filepath.Dir(target), ".ql-*")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	_, copyErr := io.Copy(temp, input)
+	chmodErr := temp.Chmod(0o400)
+	closeErr := temp.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if chmodErr != nil {
+		return chmodErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	_ = os.Chmod(target, 0o600)
+	return os.Rename(tempPath, target)
 }
