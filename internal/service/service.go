@@ -16,15 +16,50 @@ import (
 
 var LibraryChanged = mygo.NewEvent[struct{}]("library:changed")
 
-// Runtime 管理内容库连接与后台监听生命周期，不直接暴露给前端 RPC。
+// Runtime 管理内容库连接与后台监听生命周期。
 type Runtime struct {
-	mu   sync.Mutex
-	root string
-	db   *core.Store
+	mu        sync.Mutex
+	root      string
+	db        *core.Store
+	nextSub   int
+	listeners map[int]func()
 }
 
 func NewRuntime(root string) *Runtime {
 	return &Runtime{root: root}
+}
+
+// Subscribe 注册内容库变更监听（供原生 UI 进程内订阅，返回取消订阅函数）。
+func (r *Runtime) Subscribe(fn func()) func() {
+	if fn == nil {
+		return func() {}
+	}
+	r.mu.Lock()
+	if r.listeners == nil {
+		r.listeners = make(map[int]func())
+	}
+	id := r.nextSub
+	r.nextSub++
+	r.listeners[id] = fn
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		delete(r.listeners, id)
+		r.mu.Unlock()
+	}
+}
+
+func (r *Runtime) notify() {
+	LibraryChanged.Broadcast(struct{}{})
+	r.mu.Lock()
+	fns := make([]func(), 0, len(r.listeners))
+	for _, fn := range r.listeners {
+		fns = append(fns, fn)
+	}
+	r.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
 }
 
 // Library 返回仅包含前端所需 RPC 方法的服务句柄。
@@ -81,7 +116,7 @@ func (r *Runtime) checkDataVersion(ctx context.Context, last *int64) bool {
 	changed := *last != 0 && version != *last
 	*last = version
 	if changed {
-		LibraryChanged.Broadcast(struct{}{})
+		r.notify()
 	}
 	return changed
 }
@@ -191,9 +226,21 @@ func (l *Library) Update(ctx context.Context, id string, patch core.Patch) (core
 	}
 	entry, err := store.Patch(ctx, id, patch)
 	if err == nil {
-		LibraryChanged.Broadcast(struct{}{})
+		l.runtime.notify()
 	}
 	return entry, err
+}
+
+func (l *Library) Delete(ctx context.Context, id string) error {
+	store, err := l.runtime.store(ctx)
+	if err != nil {
+		return err
+	}
+	if err := store.Delete(ctx, id); err != nil {
+		return err
+	}
+	l.runtime.notify()
+	return nil
 }
 
 func (l *Library) Import(ctx context.Context, paths []string) (core.Entry, error) {
@@ -203,7 +250,7 @@ func (l *Library) Import(ctx context.Context, paths []string) (core.Entry, error
 	}
 	entry, err := store.Import(ctx, core.Import{Paths: paths})
 	if err == nil {
-		LibraryChanged.Broadcast(struct{}{})
+		l.runtime.notify()
 	}
 	return entry, err
 }
@@ -248,11 +295,55 @@ func (l *Library) Reveal(ctx context.Context, assetID string) error {
 
 // QuickLook 使用 macOS 快速查看面板预览库内原件的只读副本。
 func (l *Library) QuickLook(ctx context.Context, assetID string) error {
-	path, err := l.runtime.quickLookPath(ctx, assetID)
+	path, err := l.runtime.ReadOnlyAssetCopy(ctx, assetID)
 	if err != nil {
 		return err
 	}
 	return mygo.Shell.PreviewItem(path)
+}
+
+// ShareAsset 使用系统分享面板分享附件的带扩展名只读副本。
+func (l *Library) ShareAsset(ctx context.Context, win *mygo.Window, assetID string, opts mygo.ShareOptions) error {
+	if win == nil {
+		return errors.New("无法取得当前窗口")
+	}
+	path, err := l.runtime.ReadOnlyAssetCopy(ctx, assetID)
+	if err != nil {
+		return err
+	}
+	opts.Files = []string{path}
+	return win.Share(opts)
+}
+
+// ReadOnlyAssetCopy 返回库内原件带原始文件名的只读缓存副本，供系统预览、音视频解码、分享与拖出使用。
+func (r *Runtime) ReadOnlyAssetCopy(ctx context.Context, assetID string) (string, error) {
+	return r.quickLookPath(ctx, assetID)
+}
+
+// ChooseAndImportIn 使用指定窗口作为父窗口选择文件夹并收录。
+func (l *Library) ChooseAndImportIn(ctx context.Context, win *mygo.Window) (core.Entry, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:    win,
+		Directory: true,
+		Title:     "选择要收录的文件夹",
+	})
+	if err != nil || len(paths) == 0 {
+		return core.Entry{}, err
+	}
+	return l.Import(ctx, paths)
+}
+
+// ChooseFilesAndImportIn 使用指定窗口作为父窗口选择多个文件并收录。
+func (l *Library) ChooseFilesAndImportIn(ctx context.Context, win *mygo.Window) (core.Entry, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:   win,
+		Multiple: true,
+		Title:    "选择要收录的文件",
+	})
+	if err != nil || len(paths) == 0 {
+		return core.Entry{}, err
+	}
+	return l.Import(ctx, paths)
 }
 
 // SetTheme 同步原生窗口与系统弹窗的深浅外观。

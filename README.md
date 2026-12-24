@@ -22,31 +22,26 @@ one SQLite library and blob store; neither calls an LLM.
 
 ## Build & Run
 
-Go 1.27+; Node 22.18+ (or Bun) for the frontend.
+Go 1.27+ (pure Go native UI via MyGo 1.0; no Node/npm required).
 
 ```bash
-npm install
-npm run generate          # typed Go → TypeScript client
-npm run dev               # MyGo development app with live reload
-npm run build             # packaged app in .build/mygo/<os>-<arch>/
-
-go test ./...
-npm test
-npm run typecheck
+go tool mygo dev          # MyGo development app
+go tool mygo vet          # static checks for native UI signals & styles
+go test ./...             # data layer, service, CLI, and native UI tests
 ```
 
-`scripts/package-app.sh [--install] [--launch]` builds the app and CLI; `--install` copies the app
-to `/Applications` and the CLI to `~/.local/bin`.
+`scripts/package-app.sh [--install] [--launch]` builds the `mygo_nowebview` app and CLI; `--install`
+copies the app to `/Applications` and the CLI to `~/.local/bin`.
 
 ## Layout
 
 ```
-cmd/app/               MyGo app: window, bound Library service, media protocol
+cmd/app/               MyGo native app entry: window, vibrancy, app lifecycle
 cmd/xclip/             CLI
 internal/core/         Data layer: entry/asset model, ingestion, search, migration
-internal/service/      MyGo bindings and the scoped media handler
-web/                   TypeScript frontend, tests, and Vite/TypeScript config
-resources/             App icon
+internal/service/      Runtime, file watch, Quick Look/Share copies, video preview cache
+internal/uiapp/        Pure-Go MyGo Native UI (sidebar, grid/list, reader, editor, dialogs)
+resources/             App icon (embedded in binary and bundle)
 scripts/               Packaging helper
 docs/                  Product design notes
 ```
@@ -124,15 +119,17 @@ substring matching for shorter terms.
 
 ## App
 
-A media-first workspace with content cards, a list view, tag filters, and search that opens the
-matching file at its line. Cards copy their 8-character ID. The reader keeps related media,
-documentation, and code together, with image zoom, a video/code comparison view, playback progress,
-and recently viewed entries.
+A native GPU-rendered macOS workspace built with MyGo 1.0 (`mygo_nowebview`, zero WebView overhead),
+featuring a translucent vibrancy sidebar, virtualized grid and list views, SF Symbols, native menus
+and context menus, command palette (`⌘⇧P`), drag-in import and drag-out export, Quick Look, and
+system Share Sheet integration. The reader pairs hardware-decoded AVFoundation video (`ui/video`),
+native Markdown (`ui/markdown`), and a virtualized syntax-highlighted code viewer (`ui/editor`) with
+a draggable split comparison mode.
 
-Markdown is sanitized; relative links resolve only to assets owned by the entry. HTML and SVG stay
-source text and never execute. Images, video, and audio stream through `xclip-media://` by asset ID;
-poster and duration previews are rebuildable derivatives in `cache/previews/`. The app can import
-files or folders (including drops) and edit metadata, but does not generate summaries or tags.
+Markdown resolves relative links and images strictly against assets owned by the entry; HTML and SVG
+stay source text and never execute. Video poster and duration previews are rebuildable derivatives in
+`cache/previews/`. The app can import files or folders (including drops) and edit/delete metadata,
+but does not generate summaries or tags.
 
 ## Migration
 

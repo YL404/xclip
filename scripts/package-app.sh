@@ -19,8 +19,8 @@ for arg in "$@"; do
   esac
 done
 
-echo "→ 构建 MyGo 应用"
-npm run build -- -skip-dmg
+echo "→ 构建 MyGo 原生应用"
+GOFLAGS="-tags=mygo_nowebview" go tool mygo build -skip-dmg
 
 BUNDLE=".build/mygo/darwin-arm64/XClip.app"
 if [ ! -d "${BUNDLE}" ]; then
