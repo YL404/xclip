@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,5 +135,92 @@ func TestCLIPruneRemovesDeletedEntryBlobs(t *testing.T) {
 	}
 	if _, err := os.Stat(added.Entry.Assets[0].LocalPath); !os.IsNotExist(err) {
 		t.Fatalf("附件文件仍在: %v", err)
+	}
+}
+
+func TestCLIInspectAndSelectiveMediaAdd(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/post":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><head><title>架构分享</title></head><body><p>见第二张架构图</p><img src="/a.png"><img src="/b.png"></body></html>`))
+		case "/a.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\na"))
+		case "/b.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nb"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	// inspect 不写库，输出 schema_version=2 和带序号的媒体清单。
+	var output bytes.Buffer
+	if err := run(context.Background(), []string{"inspect", server.URL + "/post", "--json"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var inspected struct {
+		SchemaVersion int `json:"schema_version"`
+		Inspect       struct {
+			Title string `json:"title"`
+			Media []struct {
+				Index int    `json:"index"`
+				Name  string `json:"name"`
+			} `json:"media"`
+		} `json:"inspect"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &inspected); err != nil {
+		t.Fatalf("inspect JSON 无效: %v\n%s", err, output.String())
+	}
+	if inspected.SchemaVersion != 2 || len(inspected.Inspect.Media) != 2 || inspected.Inspect.Media[1].Index != 2 {
+		t.Fatalf("inspect 返回错误: %+v", inspected)
+	}
+
+	// add --media 2 默认保留正文且只收第 2 张图。
+	library := filepath.Join(t.TempDir(), "library")
+	output.Reset()
+	if err := run(context.Background(), []string{"add", "--home", library, server.URL + "/post", "--media", "2", "--json"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var added struct {
+		Entry struct {
+			Source string `json:"source"`
+			Assets []struct {
+				Path string `json:"path"`
+			} `json:"assets"`
+		} `json:"entry"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &added); err != nil {
+		t.Fatal(err)
+	}
+	if len(added.Entry.Assets) != 2 || added.Entry.Assets[0].Path != "content.md" || added.Entry.Assets[1].Path != "image-2.png" {
+		t.Fatalf("--media 2 收录结果错误: %+v", added.Entry.Assets)
+	}
+
+	// add 图片直链 + --source 保留原帖溯源，且不会生成 content.md。
+	output.Reset()
+	if err := run(context.Background(), []string{"add", "--home", library, server.URL + "/b.png", "--source", "https://x.com/alice/status/100", "--json"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	added.Entry.Assets = nil
+	if err := json.Unmarshal(output.Bytes(), &added); err != nil {
+		t.Fatal(err)
+	}
+	if added.Entry.Source != "https://x.com/alice/status/100" || len(added.Entry.Assets) != 1 || added.Entry.Assets[0].Path != "b.png" {
+		t.Fatalf("直链 + --source 结果错误: %+v", added.Entry)
+	}
+
+	// 非法参数组合应报错。
+	localFile := filepath.Join(t.TempDir(), "note.md")
+	if err := os.WriteFile(localFile, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), []string{"add", "--home", library, localFile, "--media", "1"}, &output); err == nil {
+		t.Fatal("本地文件使用 --media 应当报错")
+	}
+	if err := run(context.Background(), []string{"add", "--home", library, server.URL + "/post", "--media", "0"}, &output); err == nil {
+		t.Fatal("--media 0 应当报错")
 	}
 }

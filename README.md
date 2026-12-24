@@ -57,9 +57,11 @@ to relocate it. v2 uses `library.db`; the v1 `xclip.db` in the same folder is on
 ## CLI
 
 ```bash
-xclip add <link> [--title <title>] [-s <summary>] [-n <note>] [-t <tag>] [--json]
-xclip add <file-or-folder>... [--title <title>] [-s <summary>] [-n <note>] [-t <tag>] [--json]
-xclip add --text-file <path|-> [--name <asset-name>] [--title <title>] [-s <summary>] [-n <note>] [-t <tag>]
+xclip inspect <link> [--json]
+xclip add <link> [--media <n,...>] [--media-only] [--source <url>]
+                 [--title <title>] [-s <summary>] [-n <note>] [-t <tag>] [--json]
+xclip add <file-or-folder>... [--source <url>] [--title <title>] [-s <summary>] [-n <note>] [-t <tag>] [--json]
+xclip add --text-file <path|-> [--name <asset-name>] [--source <url>] [--title <title>] [-s <summary>] [-n <note>] [-t <tag>]
 xclip search [keyword...] [-t <tag>] [--kind text|code|image|video|audio|file] [--limit <n>] [--json]
 xclip show <entry> [--asset <relative-path>] [--json]
 xclip update <entry> [--title <title>] [-s <summary>] [-n <note>] [-t <tag>]
@@ -75,8 +77,11 @@ xclip migrate --from <old xclip.db> [--media <old media dir>] [--to <new library
   longer unambiguous prefix, or the full ID. Ambiguous prefixes fail rather than pick one.
 - **Files and folders**: a folder becomes one entry; nested relative paths are preserved. Symlinks
   and non-regular files inside it are skipped.
-- **URLs**: one per `add`. X links use fxtwitter; other pages keep a title, extracted text, and
-  linked images.
+- **URLs**: one per `add`. X posts and X Articles use fxtwitter API v2 (`/2/status/{id}`),
+  including handle-less links; `/photo/N`, `/video/N`, or `--media <n,...>` selects specific media
+  while still keeping the post text (`--media-only` omits text). Use `xclip inspect <link>` to
+  preview text and numbered media before saving. Direct media URLs save as assets (`--source`
+  records provenance); other pages keep a title, extracted text, and linked images.
 - **Tags**: pass an existing slug, or create inline with `slug:中文名称`. On `update`, `-t`
   replaces the tag set; omitting it leaves tags unchanged.
 - **Deletion**: `delete` removes the entry; blobs it alone referenced stay on disk until

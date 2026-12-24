@@ -40,6 +40,36 @@ type Import struct {
 	Tags     []string
 }
 
+type ImportURLOptions struct {
+	Title        string
+	Summary      string
+	Note         string
+	Source       string
+	Tags         []string
+	MediaIndices []int
+	MediaOnly    bool
+}
+
+type RemoteMedia struct {
+	Index       int    `json:"index"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	URL         string `json:"url"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+	AltText     string `json:"alt_text,omitempty"`
+	ContentType string `json:"-"`
+}
+
+type InspectedURL struct {
+	Title         string        `json:"title"`
+	Source        string        `json:"source"`
+	Kind          string        `json:"kind"`
+	Text          string        `json:"text"`
+	Media         []RemoteMedia `json:"media"`
+	SelectedMedia []int         `json:"selected_media,omitempty"`
+}
+
 type Patch struct {
 	Title      *string           `json:"title"`
 	Summary    *string           `json:"summary"`

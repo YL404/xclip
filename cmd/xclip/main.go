@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/YL404/xclip/internal/core"
@@ -17,8 +18,11 @@ import (
 const usage = `xclip — 人和 agent 共用的本地内容库
 
 用法:
-  xclip add <文件或目录>... [--title 标题] [-s 提炼] [-n 备注] [-t 标签] [--json]
-  xclip add --text-file <路径或 -> [--name 附件名] [--title 标题]
+  xclip inspect <链接> [--json]
+  xclip add <链接> [--media 序号,...] [--media-only] [--source 来源链接]
+            [--title 标题] [-s 提炼] [-n 备注] [-t 标签] [--json]
+  xclip add <文件或目录>... [--source 来源链接] [--title 标题] [-s 提炼] [-n 备注] [-t 标签] [--json]
+  xclip add --text-file <路径或 -> [--name 附件名] [--source 来源链接] [--title 标题]
   xclip search [关键词...] [-t 标签] [--kind 类型] [--limit 数量] [--json]
   xclip show <条目> [--asset 相对路径] [--json]
   xclip update <条目> [--title 标题] [-s 提炼] [-n 备注] [-t 标签]
@@ -29,6 +33,7 @@ const usage = `xclip — 人和 agent 共用的本地内容库
   xclip migrate --from <旧xclip.db> [--media <旧media目录>] [--to <新内容库>] [--json]
 
 链接、文件、目录、文本都可以成为一条内容；目录默认整体作为一条。
+inspect 仅查看链接正文与媒体序号，不写入内容库；X 链接支持 /photo/N 或 --media 定向收录。
 
 标签使用英文 slug，或 slug:中文名称 内联创建；多个 -t 为 AND 筛选。
 --home 指定内容库目录，默认 ~/.xclip；也可用 XCLIP_HOME。v2 数据库为 library.db。
@@ -55,18 +60,46 @@ func (s *rawList) Set(value string) error {
 	return nil
 }
 
+type intList []int
+
+func (l *intList) String() string {
+	parts := make([]string, len(*l))
+	for i, v := range *l {
+		parts[i] = strconv.Itoa(v)
+	}
+	return strings.Join(parts, ",")
+}
+
+func (l *intList) Set(value string) error {
+	for _, item := range strings.Split(value, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		n, err := strconv.Atoi(item)
+		if err != nil || n < 1 {
+			return fmt.Errorf("无效的媒体序号: %s（应为正整数）", item)
+		}
+		*l = append(*l, n)
+	}
+	return nil
+}
+
 type options struct {
 	home         string
 	json         bool
 	title        string
 	summary      string
 	note         string
+	source       string
 	name         string
 	text         string
 	asset        string
 	kind         string
 	limit        int
 	tags         stringList
+	media        intList
+	mediaOnly    bool
 	describe     rawList
 	clearSummary bool
 	clearNote    bool
@@ -123,10 +156,14 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	fs := newFlags(command, &o)
 	switch command {
+	case "inspect":
 	case "add":
 		metadataFlags(fs, &o)
 		fs.StringVar(&o.text, "text-file", "", "正文文件，- 为标准输入")
 		fs.StringVar(&o.name, "name", "", "正文附件相对路径")
+		fs.StringVar(&o.source, "source", "", "来源链接")
+		fs.Var(&o.media, "media", "仅收录指定序号的媒体（1 开始，可逗号分隔）")
+		fs.BoolVar(&o.mediaOnly, "media-only", false, "仅保存媒体附件，不生成正文文件")
 	case "search", "list", "index":
 		fs.Var(&o.tags, "tag", "标签")
 		fs.Var(&o.tags, "t", "标签")
@@ -149,6 +186,16 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%w\n使用 xclip help 查看用法", err)
 	}
+	if command == "inspect" {
+		if fs.NArg() != 1 {
+			return errors.New("inspect 需要一个链接")
+		}
+		result, err := core.InspectURL(ctx, fs.Arg(0))
+		if err != nil {
+			return err
+		}
+		return printInspect(stdout, o.json, result)
+	}
 	root, err := core.LibraryRoot(o.home)
 	if err != nil {
 		return err
@@ -166,14 +213,25 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		var entry core.Entry
 		if len(fs.Args()) == 1 && o.text == "" && looksLikeURL(fs.Arg(0)) {
-			entry, err = store.ImportURL(ctx, fs.Arg(0), o.title, o.summary, o.note, o.tags)
+			entry, err = store.ImportURL(ctx, fs.Arg(0), core.ImportURLOptions{
+				Title:        o.title,
+				Summary:      o.summary,
+				Note:         o.note,
+				Source:       o.source,
+				Tags:         o.tags,
+				MediaIndices: o.media,
+				MediaOnly:    o.mediaOnly,
+			})
 		} else {
+			if len(o.media) > 0 || o.mediaOnly {
+				return errors.New("--media 和 --media-only 仅用于链接录入")
+			}
 			for _, arg := range fs.Args() {
 				if looksLikeURL(arg) {
 					return errors.New("链接需要单独录入；文件与链接不要混在同一次 add 中")
 				}
 			}
-			input := core.Import{Title: o.title, Summary: o.summary, Note: o.note, Paths: fs.Args(), Tags: o.tags, TextName: o.name}
+			input := core.Import{Title: o.title, Summary: o.summary, Note: o.note, Source: o.source, Paths: fs.Args(), Tags: o.tags, TextName: o.name}
 			if o.text != "" {
 				var data []byte
 				if o.text == "-" {
@@ -320,7 +378,7 @@ func looksLikeURL(value string) bool {
 	if strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") {
 		return true
 	}
-	for _, host := range []string{"x.com/", "www.x.com/", "twitter.com/", "www.twitter.com/", "mobile.x.com/", "mobile.twitter.com/"} {
+	for _, host := range []string{"x.com/", "www.x.com/", "twitter.com/", "www.twitter.com/", "mobile.x.com/", "mobile.twitter.com/", "fxtwitter.com/", "fixupx.com/", "vxtwitter.com/"} {
 		if strings.HasPrefix(value, host) {
 			return true
 		}
@@ -402,6 +460,35 @@ func parseIntermixed(fs *flag.FlagSet, args []string) ([]string, []string, error
 		}
 	}
 	return positional, flags, nil
+}
+
+func printInspect(w io.Writer, asJSON bool, result core.InspectedURL) error {
+	if asJSON {
+		return printJSON(w, map[string]any{"schema_version": 2, "inspect": result})
+	}
+	fmt.Fprintf(w, "标题: %s\n来源: %s\n类型: %s\n", result.Title, result.Source, result.Kind)
+	if len(result.SelectedMedia) > 0 {
+		selected := make([]string, len(result.SelectedMedia))
+		for i, n := range result.SelectedMedia {
+			selected[i] = strconv.Itoa(n)
+		}
+		fmt.Fprintf(w, "链接指定媒体: %s\n", strings.Join(selected, ", "))
+	}
+	if result.Text != "" {
+		fmt.Fprintf(w, "正文:\n%s\n", result.Text)
+	}
+	fmt.Fprintf(w, "媒体 (%d):\n", len(result.Media))
+	for _, item := range result.Media {
+		dims := ""
+		if item.Width > 0 && item.Height > 0 {
+			dims = fmt.Sprintf(", %dx%d", item.Width, item.Height)
+		}
+		fmt.Fprintf(w, "  [%d] %s (%s%s) %s\n", item.Index, item.Name, item.Type, dims, item.URL)
+		if item.AltText != "" {
+			fmt.Fprintf(w, "      说明: %s\n", item.AltText)
+		}
+	}
+	return nil
 }
 
 func printEntry(w io.Writer, asJSON bool, key string, entry core.Entry, store *core.Store) error {

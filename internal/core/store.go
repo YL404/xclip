@@ -164,13 +164,16 @@ func (s *Store) Import(ctx context.Context, input Import) (Entry, error) {
 	}
 	var files []sourceFile
 	if len(input.Paths) > 0 {
-		var defaultTitle string
-		files, defaultTitle, input.Source, err = collectFiles(input.Paths)
+		var defaultTitle, defaultSource string
+		files, defaultTitle, defaultSource, err = collectFiles(input.Paths)
 		if err != nil {
 			return Entry{}, err
 		}
 		if input.Title == "" {
 			input.Title = defaultTitle
+		}
+		if input.Source == "" {
+			input.Source = defaultSource
 		}
 	}
 	return s.importFiles(ctx, input, files)
