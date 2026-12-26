@@ -266,7 +266,7 @@ func (a *App) sidebarPane(vibrant ui.Reader[bool], bar ui.Reader[ui.TitleBar], a
 			ui.Column().Style(stSideFooter).Children(func() {
 				ui.Text(func() string {
 					total := uniqueContentBytes(a.catalog.Get())
-					return fmt.Sprintf("仅存本地 · %s", formatBytes(total))
+					return fmt.Sprintf("仅存本地，共 %s", formatBytes(total))
 				}).Style(s.Of(stTinyLabel, stTabular, s.NoWrap(true)))
 
 				ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {

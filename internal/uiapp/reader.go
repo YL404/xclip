@@ -18,16 +18,17 @@ import (
 var (
 	stReaderBackdrop = s.Of(
 		s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-		s.Background(s.LightDark(s.RGBA(20, 22, 28, 0.52), s.RGBA(6, 8, 12, 0.72))),
+		s.Background(s.LightDark(s.RGBA(18, 22, 30, 0.46), s.RGBA(5, 7, 11, 0.72))),
 		s.Align(s.Center), s.Justify(s.Center),
 	)
+	// 浅色依赖干净大阴影表达层级，深色依靠 1px 清晰轮廓与背景步进，避免边框与阴影双重堆叠。
 	stReaderPanel = s.Of(
 		s.Width(s.Percent(92)), s.Height(s.Percent(90)),
-		s.MaxWidth(1340), s.MaxHeight(920),
+		s.MaxWidth(1380), s.MaxHeight(920),
 		s.Background(s.Palette.Surface),
 		s.Radius(12), s.Overflow(s.Clip),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		s.Shadow(s.BoxShadow{Y: 22, Blur: 64, Color: s.RGBA(0, 0, 0, 0.28)}),
+		s.BorderWidth(1), s.BorderColor(s.LightDark(s.Transparent, s.Palette.Border)),
+		s.Shadow(s.BoxShadow{Y: 20, Blur: 54, Color: s.LightDark(s.RGBA(12, 16, 24, 0.24), s.RGBA(0, 0, 0, 0.42))}),
 	)
 	stReaderPanelExpanded = s.Of(
 		s.Width(s.Fill), s.Height(s.Fill),
@@ -36,28 +37,33 @@ var (
 	)
 	stReaderTop = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10),
-		s.Height(52), s.Padding(0, 18), s.NoShrink(true),
+		s.Height(titleBarHeight), s.Padding(0, 16), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
 		s.Background(s.Palette.Surface),
 	)
-	stReaderTabs = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6),
-		s.Height(44), s.Padding(0, 18), s.NoShrink(true),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
-		s.Background(s.Palette.Surface),
+	stReaderTabGroup = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2),
+		s.Padding(3), s.Radius(8), s.NoShrink(true),
+		s.Background(colCanvasSubtle),
 	)
 	stReaderTab = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(5),
-		s.Height(30), s.Padding(0, 10), s.Radius(6),
-		s.FontSize(13), s.TextColor(s.Palette.TextMuted),
+		s.Height(26), s.Padding(0, 10), s.Radius(6),
+		s.FontSize(12.5), s.TextColor(s.Palette.TextMuted),
 		s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Hover(s.TextColor(s.Palette.Text)),
 	)
 	stReaderTabActive = s.Of(
 		stReaderTab,
+		s.Background(s.Palette.Surface),
+		s.TextColor(s.Palette.Text),
+		s.FontWeight(s.Semibold),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.LightDark(s.RGBA(15, 20, 30, 0.08), s.RGBA(0, 0, 0, 0.24))}),
+	)
+	stIconBtnActive = s.Of(
+		stIconBtn,
 		s.Background(colAccentSoft),
 		s.TextColor(s.Palette.Accent),
-		s.FontWeight(s.Semibold),
 		s.Hover(s.Background(colAccentSoftHv), s.TextColor(s.Palette.Accent)),
 	)
 	stFileNavItem = s.Of(
@@ -75,8 +81,7 @@ var (
 	)
 	stAssetRow = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
-		s.Width(s.Fill), s.Padding(11, 12), s.Radius(8),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
+		s.Width(s.Fill), s.Padding(10, 12), s.Radius(8),
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 	)
@@ -86,9 +91,12 @@ var (
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(colLineSubtle),
 	)
+	stInspectorSectionTitle = s.Of(
+		s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted),
+	)
 )
 
-func (a *App) readerOverlay() {
+func (a *App) readerOverlay(bar ui.Reader[ui.TitleBar]) {
 	ui.DialogBase(a.readerOpen, func(backdrop, panel ui.Element) {
 		backdrop.Style(stReaderBackdrop)
 		panel.Label("内容阅读").Style(s.Dynamic(func() s.Attr {
@@ -98,29 +106,10 @@ func (a *App) readerOverlay() {
 			return stReaderPanel
 		}))
 
-		// 阅读器内快捷键：左右切条目、Esc 关闭
-		ui.Shortcut(0, ui.KeyLeft, func() {
-			if a.lightboxOpen.Peek() || a.editTarget.Peek() != nil || a.deleteTarget.Peek() != nil {
-				return
-			}
-			if ui.Current().FocusTakesText() {
-				return
-			}
-			a.NavigateReader(-1)
-		})
-		ui.Shortcut(0, ui.KeyRight, func() {
-			if a.lightboxOpen.Peek() || a.editTarget.Peek() != nil || a.deleteTarget.Peek() != nil {
-				return
-			}
-			if ui.Current().FocusTakesText() {
-				return
-			}
-			a.NavigateReader(1)
-		})
+		a.registerReaderShortcuts()
 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-			a.readerHeader()
-			a.readerTabBar()
+			a.readerHeader(bar)
 			ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 				a.readerBody()
 			})
@@ -128,11 +117,92 @@ func (a *App) readerOverlay() {
 	})
 }
 
-func (a *App) readerHeader() {
-	ui.Row().Style(stReaderTop).Children(func() {
+func (a *App) registerReaderShortcuts() {
+	inSubOverlay := func() bool {
+		return a.lightboxOpen.Peek() || a.editTarget.Peek() != nil || a.deleteTarget.Peek() != nil
+	}
+
+	ui.Shortcut(0, ui.KeyLeft, func() {
+		if inSubOverlay() || ui.Current().FocusTakesText() {
+			return
+		}
+		a.NavigateReader(-1)
+	})
+	ui.Shortcut(0, ui.KeyRight, func() {
+		if inSubOverlay() || ui.Current().FocusTakesText() {
+			return
+		}
+		a.NavigateReader(1)
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyI, func() {
+		if inSubOverlay() {
+			return
+		}
+		a.ToggleInspector()
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyE, func() {
+		if inSubOverlay() {
+			return
+		}
+		if e := a.readerEntry.Peek(); e != nil {
+			cp := *e
+			a.editTarget.Set(&cp)
+		}
+	})
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyC, func() {
+		if inSubOverlay() {
+			return
+		}
+		if e := a.readerEntry.Peek(); e != nil {
+			a.CopyEntryID(e.ID)
+		}
+	})
+
+	tabKeys := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4}
+	for i, key := range tabKeys {
+		idx := i
+		ui.Shortcut(ui.Cmd, key, func() {
+			if inSubOverlay() {
+				return
+			}
+			e := a.readerEntry.Peek()
+			if e == nil {
+				return
+			}
+			tabs := readerTabsFor(*e)
+			if idx < len(tabs) {
+				a.SelectReaderTab(tabs[idx].tab)
+			}
+		})
+	}
+}
+
+func (a *App) readerHeader(bar ui.Reader[ui.TitleBar]) {
+	ui.Row().Style(s.Dynamic(func() s.Attr {
+		if !a.readerExpanded.Get() {
+			return stReaderTop
+		}
+		tb := bar.Get()
+		leftPad := float32(18)
+		if tb.Left > 0 {
+			leftPad = tb.Left + 12
+		}
+		rightPad := float32(18)
+		if tb.Right > 0 {
+			rightPad = tb.Right + 12
+		}
+		return s.Of(stReaderTop, s.Padding(0, rightPad, 0, leftPad))
+	})).Children(func() {
+		// 左侧：位置面包屑（点击“内容库”可关闭阅读器）+ 单行标题
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Grow(1)).Children(func() {
-			ui.Text("内容库").Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.NoWrap(true))
-			ui.Text("/").Style(s.FontSize(12.5), s.TextColor(s.Palette.BorderStrong))
+			ui.Box().
+				Style(s.Padding(3, 6), s.Radius(5), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover))).
+				Role(ui.RoleButton).Label("返回内容库").
+				OnClick(a.CloseReader).
+				Children(func() {
+					ui.Text("内容库").Style(s.FontSize(12.5), s.TextColor(s.Palette.TextMuted), s.NoWrap(true))
+				})
+			ui.Text("/").Style(s.FontSize(12), s.TextColor(s.Palette.BorderStrong))
 			ui.Text(func() string {
 				if e := a.readerEntry.Get(); e != nil {
 					return e.Title
@@ -141,40 +211,110 @@ func (a *App) readerHeader() {
 			}).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1))
 		})
 
-		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
-			canPrev := func() bool {
+		// 中间：单行整合的视图切换标签组（直接省去原先 44px 独立二级工具栏）
+		ui.Show(func() bool { return a.readerEntry.Get() != nil && !a.readerLoading.Get() }, func() {
+			ui.DynamicOn(func() string {
 				e := a.readerEntry.Get()
 				if e == nil {
-					return false
+					return ""
 				}
-				return slices.Index(a.readerQueue.Get(), e.ID) > 0
-			}
-			canNext := func() bool {
+				return e.ID + ":" + itoa(len(e.Assets))
+			}, func(_ string) {
+				entry := a.readerEntry.Peek()
+				if entry == nil {
+					return
+				}
+				tabs := readerTabsFor(*entry)
+				codes := filterReadableAssets(entry.Assets, "code")
+				hasVideo := hasAssetKind(entry.Assets, "video")
+
+				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+					if len(tabs) > 1 {
+						ui.Row().Style(stReaderTabGroup).Children(func() {
+							for _, spec := range tabs {
+								a.readerTabButton(spec.tab, spec.label, spec.count)
+							}
+						})
+					}
+					if hasVideo && len(codes) > 0 {
+						ui.Box().
+							Style(s.Dynamic(func() s.Attr {
+								if a.readerCompare.Get() {
+									return stSoftBtnActive
+								}
+								return stSoftBtn
+							})).
+							Role(ui.RoleButton).Focusable().
+							Label("视频与代码并排对照").
+							Tooltip("视频与代码并排对照").
+							OnClick(func() {
+								a.readerCompare.Set(!a.readerCompare.Peek())
+								a.readerHitLine.Set(0)
+							}).
+							Children(func() {
+								symbolIcon("rectangle.split.2x1", svgCompare, 13, s.Color{})
+								ui.Text("对照")
+							})
+					}
+				})
+			})
+		})
+
+		// 右侧：队列导航 + 信息栏开关 + 编辑/删除/全屏/关闭
+		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+			queuePos := func() (idx, total int) {
 				e := a.readerEntry.Get()
 				if e == nil {
-					return false
+					return -1, 0
 				}
 				q := a.readerQueue.Get()
-				idx := slices.Index(q, e.ID)
-				return idx >= 0 && idx < len(q)-1
+				return slices.Index(q, e.ID), len(q)
 			}
 
 			ui.Box().Style(stIconBtn).Role(ui.RoleButton).Focusable().
-				Disabled(func() bool { return !canPrev() }).
+				Disabled(func() bool {
+					idx, _ := queuePos()
+					return idx <= 0
+				}).
 				Label("上一条内容").Tooltip("上一条 (←)").
 				OnClick(func() { a.NavigateReader(-1) }).
 				Children(func() { symbolIcon("chevron.left", svgLeft, 15, s.Color{}) })
 
+			ui.Show(func() bool {
+				idx, total := queuePos()
+				return idx >= 0 && total > 1
+			}, func() {
+				ui.Text(func() string {
+					idx, total := queuePos()
+					return fmt.Sprintf("%d/%d", idx+1, total)
+				}).Style(s.Of(stTinyLabel, stTabular, s.Padding(0, 2)))
+			})
+
 			ui.Box().Style(stIconBtn).Role(ui.RoleButton).Focusable().
-				Disabled(func() bool { return !canNext() }).
+				Disabled(func() bool {
+					idx, total := queuePos()
+					return idx < 0 || idx >= total-1
+				}).
 				Label("下一条内容").Tooltip("下一条 (→)").
 				OnClick(func() { a.NavigateReader(1) }).
 				Children(func() { symbolIcon("chevron.right", svgRight, 15, s.Color{}) })
 
 			ui.Box().Style(s.Width(1), s.Height(16), s.Background(colLineSubtle), s.Margin(0, 4))
 
+			ui.Box().
+				Style(s.Dynamic(func() s.Attr {
+					if a.inspectorOpen.Get() && !a.readerCompare.Get() {
+						return stIconBtnActive
+					}
+					return stIconBtn
+				})).
+				Role(ui.RoleButton).Focusable().
+				Label("显示或隐藏信息栏").Tooltip("信息侧栏 (⌘I)").
+				OnClick(a.ToggleInspector).
+				Children(func() { symbolIcon("sidebar.right", svgInspector, 15, s.Color{}) })
+
 			ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
-				Label("编辑内容").
+				Label("编辑内容").Tooltip("编辑内容 (⌘E)").
 				OnClick(func() {
 					if e := a.readerEntry.Peek(); e != nil {
 						cp := *e
@@ -208,65 +348,6 @@ func (a *App) readerHeader() {
 	})
 }
 
-func (a *App) readerTabBar() {
-	ui.Show(func() bool { return a.readerEntry.Get() != nil && !a.readerLoading.Get() }, func() {
-		ui.Row().Style(stReaderTabs).Children(func() {
-			ui.DynamicOn(func() string {
-				e := a.readerEntry.Get()
-				if e == nil {
-					return ""
-				}
-				return e.ID + ":" + itoa(len(e.Assets))
-			}, func(_ string) {
-				entry := a.readerEntry.Peek()
-				if entry == nil {
-					return
-				}
-				docs := filterReadableAssets(entry.Assets, "text")
-				codes := filterReadableAssets(entry.Assets, "code")
-				hasVideo := hasAssetKind(entry.Assets, "video")
-
-				a.readerTabButton(TabOverview, "概览", 0)
-				if len(docs) > 0 {
-					label := "说明文档"
-					count := 0
-					if len(docs) > 1 {
-						label = "文档"
-						count = len(docs)
-					}
-					a.readerTabButton(TabDocument, label, count)
-				}
-				if len(codes) > 0 {
-					a.readerTabButton(TabCode, "代码", len(codes))
-				}
-				a.readerTabButton(TabFiles, "文件", len(entry.Assets))
-
-				ui.Spacer()
-
-				if hasVideo && len(codes) > 0 {
-					ui.Box().
-						Style(s.Dynamic(func() s.Attr {
-							if a.readerCompare.Get() {
-								return stSoftBtnActive
-							}
-							return stSoftBtn
-						})).
-						Role(ui.RoleButton).Focusable().
-						Label("视频与代码并排对照").
-						OnClick(func() {
-							a.readerCompare.Set(!a.readerCompare.Peek())
-							a.readerHitLine.Set(0)
-						}).
-						Children(func() {
-							symbolIcon("rectangle.split.2x1", svgCompare, 14, s.Color{})
-							ui.Text("并排对照")
-						})
-				}
-			})
-		})
-	})
-}
-
 func (a *App) readerTabButton(tab ReaderTab, label string, count int) {
 	ui.Box().
 		Style(s.Dynamic(func() s.Attr {
@@ -281,7 +362,7 @@ func (a *App) readerTabButton(tab ReaderTab, label string, count int) {
 		Children(func() {
 			ui.Text(label)
 			if count > 0 {
-				ui.Text(itoa(count)).Style(s.FontSize(11), s.Opacity(0.75), stTabular)
+				ui.Text(itoa(count)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), stTabular)
 			}
 		})
 }
@@ -296,6 +377,8 @@ type readerViewKey struct {
 }
 
 func (a *App) readerBody() {
+	inspectorW := ui.NewSignal[float32](312)
+
 	keyFn := func() readerViewKey {
 		entry := a.readerEntry.Get()
 		eid := ""
@@ -351,118 +434,135 @@ func (a *App) readerBody() {
 			return
 		}
 
-		switch k.tab {
-		case TabCode:
-			if len(codes) > 0 {
-				codeAsset := findAsset(codes, k.assetID)
-				if codeAsset == nil {
-					codeAsset = &codes[0]
+		// 解析当前聚焦的附件，供主画布与右侧信息栏共享上下文
+		activeAsset := findAsset(entry.Assets, k.assetID)
+		renderPrimary := func() {
+			switch k.tab {
+			case TabCode:
+				if len(codes) > 0 {
+					codeAsset := findAsset(codes, k.assetID)
+					if codeAsset == nil {
+						codeAsset = &codes[0]
+					}
+					a.readerCodePane(*entry, *codeAsset, codes)
+					return
 				}
-				a.readerCodePane(*entry, *codeAsset, codes)
-				return
-			}
-		case TabDocument:
-			if len(docs) > 0 {
-				docAsset := findAsset(docs, k.assetID)
-				if docAsset == nil {
-					docAsset = documentAsset(entry.Assets)
+			case TabDocument:
+				if len(docs) > 0 {
+					docAsset := findAsset(docs, k.assetID)
+					if docAsset == nil {
+						docAsset = documentAsset(entry.Assets)
+					}
+					if docAsset == nil {
+						docAsset = &docs[0]
+					}
+					a.readerDocumentPane(*entry, *docAsset, docs)
+					return
 				}
-				if docAsset == nil {
-					docAsset = &docs[0]
+			case TabOverview:
+				asset := activeAsset
+				if asset == nil || !isMediaKind(asset.Kind) {
+					for i := range entry.Assets {
+						if isMediaKind(entry.Assets[i].Kind) {
+							asset = &entry.Assets[i]
+							break
+						}
+					}
 				}
-				a.readerDocumentPane(*entry, *docAsset, docs)
-				return
+				if asset != nil && isMediaKind(asset.Kind) {
+					a.readerMediaPane(*entry, *asset)
+					return
+				}
+				if asset != nil {
+					a.readerUnsupportedPane(*entry, *asset)
+					return
+				}
 			}
-		case TabOverview:
-			asset := findAsset(entry.Assets, k.assetID)
-			if asset == nil {
-				asset = primaryAsset(entry.Assets)
-			}
-			if asset != nil && (asset.Kind == "image" || asset.Kind == "video" || asset.Kind == "audio") {
-				a.readerOverviewMedia(*entry, *asset)
-				return
-			}
-			if asset != nil && asset.Kind == "text" && asset.Readable {
-				a.readerDocumentPane(*entry, *asset, docs)
-				return
-			}
-			if asset != nil && asset.Kind == "code" && asset.Readable {
-				a.readerCodePane(*entry, *asset, codes)
-				return
-			}
-			if asset != nil {
-				a.readerUnsupportedPane(*entry, *asset)
-				return
-			}
+			a.readerFilesPane(*entry)
 		}
-		a.readerFilesPane(*entry)
+
+		// 主画布 + 统一可拖拽、可一键收起的右侧 Inspector 信息栏
+		ui.Split(inspectorW, renderPrimary, func() {
+			a.readerInspectorPane(*entry, activeAsset)
+		}).
+			Second().
+			Reset(312).
+			Limits(ui.SplitLimits{FirstMin: 420, SecondMin: 260, SecondMax: 420}).
+			Collapsed(func() bool { return !a.inspectorOpen.Get() }).
+			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
-func (a *App) readerOverviewMedia(entry core.Entry, asset core.Asset) {
-	splitPct := ui.NewSignal[float32](58)
-	ui.SplitPercent(splitPct, func() {
-		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			ui.Column().Style(s.Padding(24), s.Gap(16)).Children(func() {
-				a.mediaStage(entry, asset)
+func (a *App) readerInspectorPane(entry core.Entry, activeAsset *core.Asset) {
+	if activeAsset == nil {
+		activeAsset = primaryAsset(entry.Assets)
+	}
+	ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Background(colCanvasSubtle)).Children(func() {
+		ui.Column().Style(s.Padding(20, 20, 32, 20), s.Gap(16)).Children(func() {
+			// 短码 + 来源 + 收录日期
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
+				ui.Box().Style(s.Of(stMiniTag, s.Font("monospace"))).
+					Role(ui.RoleButton).Label("复制内容编码 #" + shortID(entry.ID)).
+					Tooltip("点击复制编码 (⌘⇧C)").
+					OnClick(func() { a.CopyEntryID(entry.ID) }).
+					Children(func() { ui.Text("#" + shortID(entry.ID)) })
+				ui.Text(sourceLabel(entry.Source)).Style(stTinyLabel)
+				ui.Text(relativeDate(entry.CreatedAt)).Style(s.Of(stTinyLabel, stTabular))
+			})
 
-				// 附件操作行
-				ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
-					a.assetActionButtons(entry, asset)
+			// 完整标题（便于在媒体/代码/长标题截断时随时查阅）
+			ui.Text(entry.Title).Style(
+				s.FontSize(15.5), s.FontWeight(s.Semibold), s.LineHeight(1.45),
+				s.TextColor(s.Palette.Text),
+			)
+
+			// 个人备注
+			if strings.TrimSpace(entry.Note) != "" {
+				ui.Column().Style(
+					s.Gap(5), s.Padding(11, 13), s.Radius(8),
+					s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colLineSubtle),
+				).Children(func() {
+					ui.Text("个人备注").Style(stInspectorSectionTitle)
+					ui.Text(entry.Note).Style(s.FontSize(13), s.LineHeight(1.68), s.TextColor(s.Palette.Text))
 				})
+			}
 
-				// 同条目其余文件
-				related := make([]core.Asset, 0, len(entry.Assets))
-				for _, item := range entry.Assets {
-					if item.ID != asset.ID {
-						related = append(related, item)
+			// 英文摘要（无摘要时温和提示并可一键去编辑）
+			ui.Column().Style(s.Gap(5)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+					ui.Text("英文摘要").Style(stInspectorSectionTitle)
+					if strings.TrimSpace(entry.Summary) == "" {
+						ui.Box().Style(stSideToggleLink).Role(ui.RoleButton).Focusable().
+							OnClick(func() {
+								cp := entry
+								a.editTarget.Set(&cp)
+							}).
+							Children(func() { ui.Text("补充") })
 					}
-				}
-				if len(related) > 0 {
-					ui.Column().Style(s.MarginTop(6), s.PaddingTop(14), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLineSubtle), s.Gap(4)).Children(func() {
-						ui.Text(fmt.Sprintf("同一条内容中的其他文件 (%d)", len(related))).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.MarginBottom(4))
-						limit := min(len(related), 8)
-						for i := 0; i < limit; i++ {
-							item := related[i]
-							sf, fb := assetSymbolName(item.Kind)
-							ui.Row().Style(stAssetRow).
-								Role(ui.RoleButton).Focusable().
-								OnClick(func() { a.SelectReaderAsset(item.ID) }).
-								Children(func() {
-									symbolIcon(sf, fb, 14, s.Palette.TextMuted)
-									ui.Text(item.Path).Style(s.FontSize(12.5), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1))
-									ui.Text(formatBytes(item.Size)).Style(s.Of(stTinyLabel, stTabular))
-									symbolIcon("chevron.right", svgRight, 12, s.Palette.TextMuted)
-								})
-						}
+				})
+				if strings.TrimSpace(entry.Summary) != "" {
+					ui.Text(entry.Summary).Style(s.FontSize(13), s.LineHeight(1.62), s.TextColor(s.Palette.TextMuted))
+				} else {
+					ui.Row().Style(
+						s.Align(s.Center), s.Gap(7), s.Padding(8, 10), s.Radius(7),
+						s.Background(colWarningBg),
+					).Children(func() {
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(colPendingDot), s.NoShrink(true))
+						ui.Text("待提炼，尚无英文摘要").Style(s.FontSize(12), s.TextColor(colWarningText))
 					})
 				}
 			})
-		})
-	}, func() {
-		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
-			ui.Column().Style(s.Padding(26, 28, 36, 28), s.Gap(14)).Children(func() {
-				// 编码 + 时间 + 来源
-				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-					ui.Box().Style(s.Of(stMiniTag, s.Font("monospace"))).
-						Role(ui.RoleButton).Label("复制内容编码").
-						OnClick(func() { a.CopyEntryID(entry.ID) }).
-						Children(func() { ui.Text("#" + shortID(entry.ID)) })
-					ui.Text(relativeDate(entry.CreatedAt)).Style(stTinyLabel)
-					ui.Text(fmt.Sprintf("%d 个文件", len(entry.Assets))).Style(s.Of(stTinyLabel, stTabular))
-					ui.Text(sourceLabel(entry.Source)).Style(stTinyLabel)
-				})
 
-				// 标题（中文不用负字距）
-				ui.Text(entry.Title).Style(s.FontSize(22), s.FontWeight(s.Semibold), s.LineHeight(1.38), s.TextColor(s.Palette.Text))
-
-				// 标签行
+			// 标签
+			ui.Column().Style(s.Gap(7)).Children(func() {
+				ui.Text("标签").Style(stInspectorSectionTitle)
 				if len(entry.Tags) > 0 {
 					ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 						for _, slug := range entry.Tags {
 							sl := slug
-							ui.Box().Style(s.Of(stMiniTag, s.Height(24), s.Padding(0, 8), s.FontSize(12))).
+							ui.Box().Style(s.Of(stMiniTag, s.Height(24), s.Padding(0, 8), s.FontSize(12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(colLineSubtle))).
 								Role(ui.RoleButton).
+								Tooltip("点击按此标签筛选").
 								OnClick(func() {
 									a.CloseReader()
 									a.ToggleTag(sl)
@@ -470,39 +570,71 @@ func (a *App) readerOverviewMedia(entry core.Entry, asset core.Asset) {
 								Children(func() { ui.Text(func() string { return a.tagName(sl) }) })
 						}
 					})
+				} else {
+					ui.Text("未添加标签").Style(stTinyLabel)
 				}
+			})
 
-				// 摘要 / 个人备注
-				if entry.Note != "" {
-					ui.Column().Style(s.Gap(4), s.Padding(12, 14), s.Radius(8), s.Background(s.Palette.Background)).Children(func() {
-						ui.Text("个人备注").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
-						ui.Text(entry.Note).Style(s.FontSize(14), s.LineHeight(1.7), s.TextColor(s.Palette.Text))
-					})
-				}
-				if entry.Summary != "" {
-					ui.Column().Style(s.Gap(4)).Children(func() {
-						ui.Text("英文摘要").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
-						ui.Text(entry.Summary).Style(s.FontSize(14), s.LineHeight(1.65), s.TextColor(s.Palette.TextMuted))
-					})
-				}
-
-				if doc := documentAsset(entry.Assets); doc != nil {
-					docID := doc.ID
-					ui.Box().Style(s.MarginTop(4)).Children(func() {
-						ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
-							OnClick(func() { a.SelectReaderAsset(docID) }).
+			// 同条目附件清单（多文件时提供直达跳转）
+			if len(entry.Assets) > 1 {
+				ui.Column().Style(s.Gap(4), s.PaddingTop(12), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLineSubtle)).Children(func() {
+					ui.Text(fmt.Sprintf("包含文件 (%d)", len(entry.Assets))).Style(s.Of(stInspectorSectionTitle, stTabular, s.MarginBottom(4)))
+					limit := min(len(entry.Assets), 10)
+					for i := 0; i < limit; i++ {
+						item := entry.Assets[i]
+						sf, fb := assetSymbolName(item.Kind)
+						st := stFileNavItem
+						if activeAsset != nil && item.ID == activeAsset.ID {
+							st = stFileNavItemActive
+						}
+						ui.Row().Style(st).
+							Role(ui.RoleButton).Focusable().
+							Tooltip(item.Path).
+							OnClick(func() { a.SelectReaderAsset(item.ID) }).
 							Children(func() {
-								symbolIcon("doc.text", svgDoc, 14, s.Palette.Accent)
-								ui.Text("阅读完整说明文档").Style(s.TextColor(s.Palette.Accent))
+								symbolIcon(sf, fb, 13, s.Color{})
+								ui.Text(item.Path).Style(s.Font("monospace"), s.FontSize(11.5), s.SingleLine(true), s.Grow(1))
+								ui.Text(formatBytes(item.Size)).Style(s.Of(stTinyLabel, stTabular))
 							})
-					})
-				}
+					}
+					if len(entry.Assets) > limit {
+						ui.Box().Style(stSideToggleLink).Role(ui.RoleButton).Focusable().
+							OnClick(func() { a.SelectReaderTab(TabFiles) }).
+							Children(func() {
+								ui.Text(fmt.Sprintf("查看全部 %d 个文件", len(entry.Assets))).Style(stTabular)
+							})
+					}
+				})
+			}
 
-				// 收录元数据折叠区
-				a.entryMetadataDisclosure(entry)
+			// 当前附件操作（2×2 整齐双列布局，避免末行孤儿按钮）
+			if activeAsset != nil {
+				ui.Column().Style(s.Gap(8), s.PaddingTop(12), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLineSubtle)).Children(func() {
+					ui.Text("当前文件操作").Style(stInspectorSectionTitle)
+					a.assetActionGrid(entry, *activeAsset)
+				})
+			}
+
+			ui.Column().Style(s.Gap(7), s.PaddingTop(12), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLineSubtle)).Children(func() {
+				ui.Text("收录信息").Style(stInspectorSectionTitle)
+				metaRow("来源", entry.Source, "本地收录")
+				metaRow("收录时间", entry.CreatedAt.In(time.Local).Format("2006-01-02 15:04"), "")
+				var totalBytes int64
+				for _, it := range entry.Assets {
+					totalBytes += it.Size
+				}
+				metaRow("文件规模", fmt.Sprintf("%d 个文件，共 %s", len(entry.Assets), formatBytes(totalBytes)), "")
 			})
 		})
-	}).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
+	})
+}
+
+func (a *App) readerMediaPane(entry core.Entry, asset core.Asset) {
+	ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(920), s.Margin(0, s.AutoMargin), s.Padding(24, 28, 36, 28), s.Gap(16)).Children(func() {
+			a.mediaStage(entry, asset)
+		})
+	})
 }
 
 func (a *App) mediaStage(entry core.Entry, asset core.Asset) {
@@ -518,7 +650,7 @@ func (a *App) mediaStage(entry core.Entry, asset core.Asset) {
 		}
 
 		ui.ZStack().
-			Style(s.Width(s.Fill), s.Height(420), s.Radius(10), s.Overflow(s.Clip), s.Background(colCoverBg), s.BorderWidth(1), s.BorderColor(colMediaInset), s.Cursor(s.CursorZoomIn)).
+			Style(s.Width(s.Fill), s.Height(500), s.Radius(10), s.Overflow(s.Clip), s.Background(colCoverBg), s.BorderWidth(1), s.BorderColor(colMediaInset), s.Cursor(s.CursorZoomIn)).
 			Role(ui.RoleButton).Label("点击放大图片").
 			OnClick(func() {
 				idx := 0
@@ -568,7 +700,7 @@ func (a *App) mediaStage(entry core.Entry, asset core.Asset) {
 		}
 
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(asset.Path).Style(s.Of(stTinyLabel, s.SingleLine(true)))
+			ui.Text(asset.Path).Style(s.Of(stTinyLabel, s.Font("monospace"), s.SingleLine(true)))
 			ui.Text(formatBytes(asset.Size)).Style(s.Of(stTinyLabel, stTabular))
 		})
 
@@ -682,7 +814,7 @@ func (a *App) nativeMediaPlayer(asset core.Asset) {
 
 	ui.Column().Style(s.Gap(10), s.Width(s.Fill)).Children(func() {
 		if asset.Kind == "video" {
-			ui.Box().Style(s.Width(s.Fill), s.Height(420), s.Radius(10), s.Overflow(s.Clip), s.Background(colCodeBg), s.BorderWidth(1), s.BorderColor(colMediaInset)).Children(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(480), s.Radius(10), s.Overflow(s.Clip), s.Background(colCodeBg), s.BorderWidth(1), s.BorderColor(colMediaInset)).Children(func() {
 				ui.Dynamic(func() {
 					if msg := errSig.Get(); msg != "" {
 						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
@@ -810,7 +942,7 @@ func (a *App) nativeMediaPlayer(asset core.Asset) {
 		})
 
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(asset.Path).Style(s.Of(stTinyLabel, s.SingleLine(true)))
+			ui.Text(asset.Path).Style(s.Of(stTinyLabel, s.Font("monospace"), s.SingleLine(true)))
 			ui.Text(formatBytes(asset.Size)).Style(s.Of(stTinyLabel, stTabular))
 		})
 	})
@@ -823,41 +955,29 @@ func (a *App) readerDocumentPane(entry core.Entry, asset core.Asset, docs []core
 
 	renderDoc := func() {
 		ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
-			// Read 模式：65–72ch 舒适阅读栏宽，15 DIP 正文 + 1.75 行高
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(760), s.Margin(0, s.AutoMargin), s.Padding(28, 36, 56, 36), s.Gap(16)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Box().Style(s.Of(stMiniTag, s.Font("monospace"))).
-						Role(ui.RoleButton).
-						OnClick(func() { a.CopyEntryID(entry.ID) }).
-						Children(func() { ui.Text("#" + shortID(entry.ID)) })
-					ui.Text(asset.Path).Style(s.Of(stTinyLabel, s.Font("monospace"), s.SingleLine(true)))
-				})
-
-				ui.Text(entry.Title).Style(s.FontSize(24), s.FontWeight(s.Semibold), s.LineHeight(1.38), s.TextColor(s.Palette.Text))
-
-				ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween), s.PaddingBottom(14), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle)).Children(func() {
-					ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-						for _, slug := range entry.Tags {
-							sl := slug
-							ui.Box().Style(stMiniTag).Role(ui.RoleButton).
-								OnClick(func() {
-									a.CloseReader()
-									a.ToggleTag(sl)
-								}).
-								Children(func() { ui.Text(func() string { return a.tagName(sl) }) })
-						}
+			// Read 模式：65–72ch 舒适阅读栏宽，15 DIP 正文 + 1.75 行高；元数据已统一归入右侧 Inspector。
+			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(740), s.Margin(0, s.AutoMargin), s.Padding(26, 36, 56, 36), s.Gap(16)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0), s.Grow(1)).Children(func() {
+						symbolIcon("doc.text", svgDoc, 13, s.Palette.TextMuted)
+						ui.Text(asset.Path).Style(s.Of(stTinyLabel, s.Font("monospace"), s.SingleLine(true)))
 						ui.Show(func() bool { return a.readerHitLine.Get() > 0 }, func() {
 							ui.Text(func() string { return fmt.Sprintf("命中第 %d 行", a.readerHitLine.Get()) }).Style(stMatchBadge)
 						})
 					})
-
-					ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
+					ui.Box().Style(s.Of(stSoftBtn, s.Height(28), s.Padding(0, 9))).Role(ui.RoleButton).Focusable().
 						OnClick(func() { a.CopyText(txtSig.Peek(), "文档全文") }).
 						Children(func() {
-							symbolIcon("doc.on.doc", svgCopy, 13, s.Color{})
+							symbolIcon("doc.on.doc", svgCopy, 12, s.Color{})
 							ui.Text("复制全文")
 						})
 				})
+
+				ui.Text(entry.Title).Style(
+					s.FontSize(23), s.FontWeight(s.Semibold), s.LineHeight(1.38),
+					s.TextColor(s.Palette.Text),
+					s.PaddingBottom(12), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
+				)
 
 				if isMD {
 					mdOpts := &markdown.Options{
@@ -890,11 +1010,6 @@ func (a *App) readerDocumentPane(entry core.Entry, asset core.Asset, docs []core
 				} else {
 					ui.Text(txtSig).Style(s.Font("monospace"), s.FontSize(13), s.LineHeight(1.75), s.TextColor(s.Palette.Text))
 				}
-
-				ui.Row().Style(s.Gap(8), s.Wrap(true), s.MarginTop(12)).Children(func() {
-					a.assetActionButtons(entry, asset)
-				})
-				a.entryMetadataDisclosure(entry)
 			})
 		})
 	}
@@ -904,10 +1019,12 @@ func (a *App) readerDocumentPane(entry core.Entry, asset core.Asset, docs []core
 		return
 	}
 
-	navW := ui.NewSignal[float32](210)
+	navW := ui.NewSignal[float32](200)
 	ui.Split(navW, func() {
 		a.assetFileSidebar("文档文件", docs, asset.ID, "doc.text", svgDoc)
-	}, renderDoc).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
+	}, renderDoc).
+		Limits(ui.SplitLimits{FirstMin: 160, FirstMax: 280}).
+		Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
 }
 
 func (a *App) readerCodePane(entry core.Entry, asset core.Asset, codes []core.Asset) {
@@ -915,12 +1032,14 @@ func (a *App) readerCodePane(entry core.Entry, asset core.Asset, codes []core.As
 		a.codeEditorPane(entry, asset, nil)
 		return
 	}
-	navW := ui.NewSignal[float32](220)
+	navW := ui.NewSignal[float32](210)
 	ui.Split(navW, func() {
 		a.assetFileSidebar("代码文件", codes, asset.ID, "chevron.left.forwardslash.chevron.right", svgCode)
 	}, func() {
 		a.codeEditorPane(entry, asset, nil)
-	}).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
+	}).
+		Limits(ui.SplitLimits{FirstMin: 160, FirstMax: 300}).
+		Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
 }
 
 func (a *App) readerComparePane(entry core.Entry, videoAsset, codeAsset core.Asset, codes []core.Asset) {
@@ -988,8 +1107,11 @@ func (a *App) codeEditorPane(entry core.Entry, asset core.Asset, switchable []co
 	})
 
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
-		// 代码工具条
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Height(42), s.Padding(0, 14), s.NoShrink(true), s.Background(s.Palette.Surface), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle)).Children(func() {
+		// 紧凑代码路径条：浅沉底色区分代码正文，去掉冗余高度
+		ui.Row().Style(
+			s.Align(s.Center), s.Gap(8), s.Height(38), s.Padding(0, 14), s.NoShrink(true),
+			s.Background(colPaperBg), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
+		).Children(func() {
 			if len(switchable) > 1 {
 				selID := ui.NewSignal(asset.ID)
 				ids := make([]string, len(switchable))
@@ -1007,13 +1129,14 @@ func (a *App) codeEditorPane(entry core.Entry, asset core.Asset, switchable []co
 					Label("切换代码文件").Style(s.MaxWidth(320))
 				ui.Spacer()
 			} else {
+				symbolIcon("chevron.left.forwardslash.chevron.right", svgCode, 12, s.Palette.TextMuted)
 				ui.Text(asset.Path).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 			}
 
-			ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
+			ui.Box().Style(s.Of(stSoftBtn, s.Height(26), s.Padding(0, 9), s.FontSize(12))).Role(ui.RoleButton).Focusable().
 				OnClick(func() { a.CopyText(txtSig.Peek(), "代码全文") }).
 				Children(func() {
-					symbolIcon("doc.on.doc", svgCopy, 13, s.Color{})
+					symbolIcon("doc.on.doc", svgCopy, 12, s.Color{})
 					ui.Text("复制代码")
 				})
 			ui.Box().Style(stIconBtn).Role(ui.RoleButton).Focusable().
@@ -1063,9 +1186,9 @@ func (a *App) assetFileSidebar(title string, assets []core.Asset, activeID, sfNa
 
 func (a *App) readerFilesPane(entry core.Entry) {
 	ui.ScrollView().Style(s.Grow(1), s.Height(s.Fill), s.Background(s.Palette.Surface)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(840), s.Margin(0, s.AutoMargin), s.Padding(28, 32, 48, 32), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.Margin(0, s.AutoMargin), s.Padding(26, 32, 48, 32), s.Gap(4)).Children(func() {
 			ui.Text("全部文件").Style(s.FontSize(20), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
-			ui.Text(fmt.Sprintf("共 %d 个文件 · 支持拖出到访达或其他应用", len(entry.Assets))).
+			ui.Text(fmt.Sprintf("共 %d 个文件，可直接拖出到访达或其他应用", len(entry.Assets))).
 				Style(s.Of(stMutedLabel, stTabular, s.MarginBottom(12)))
 
 			for _, item := range entry.Assets {
@@ -1118,57 +1241,74 @@ func (a *App) readerUnsupportedPane(entry core.Entry, asset core.Asset) {
 	})
 }
 
-func (a *App) assetActionButtons(entry core.Entry, asset core.Asset) {
-	ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
-		OnClick(func() { a.QuickLookAsset(asset.ID) }).
-		Children(func() {
-			symbolIcon("eye", svgEye, 13, s.Color{})
-			ui.Text("快速查看")
+func (a *App) assetActionGrid(entry core.Entry, asset core.Asset) {
+	btnStyle := s.Of(stSoftBtn, s.Height(29), s.Padding(0, 8), s.FontSize(12), s.Grow(1), s.MinWidth(0))
+	ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
+			ui.Box().Style(btnStyle).Role(ui.RoleButton).Focusable().
+				OnClick(func() { a.QuickLookAsset(asset.ID) }).
+				Children(func() {
+					symbolIcon("eye", svgEye, 12, s.Color{})
+					ui.Text("快速查看")
+				})
+			ui.Box().Style(btnStyle).Role(ui.RoleButton).Focusable().
+				OnClick(func() { a.RevealAsset(asset.ID) }).
+				Children(func() {
+					symbolIcon("folder", svgFolder, 12, s.Color{})
+					ui.Text("访达显示")
+				})
 		})
-	ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
-		OnClick(func() { a.RevealAsset(asset.ID) }).
-		Children(func() {
-			symbolIcon("folder", svgFolder, 13, s.Color{})
-			ui.Text("在访达中显示")
-		})
-	ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
-		OnClick(func() { a.ShareAsset(asset.ID, entry.Title) }).
-		Children(func() {
-			symbolIcon("square.and.arrow.up", svgShare, 13, s.Color{})
-			ui.Text("分享")
-		})
-	ui.Box().Style(stSoftBtn).Role(ui.RoleButton).Focusable().
-		OnClick(func() { a.CopyText(asset.LocalPath, "附件路径") }).
-		Children(func() {
-			symbolIcon("doc.on.doc", svgCopy, 13, s.Color{})
-			ui.Text("复制路径")
-		})
-}
-
-func (a *App) entryMetadataDisclosure(entry core.Entry) {
-	open := ui.NewSignal(false)
-	ui.Box().Style(s.MarginTop(8), s.PaddingTop(12), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLineSubtle)).Children(func() {
-		ui.Collapsible("来源与收录信息", open, func() {
-			ui.Column().Style(s.Gap(8), s.PaddingTop(10)).Children(func() {
-				metaRow("来源", entry.Source, "本地收录")
-				metaRow("收录时间", entry.CreatedAt.In(time.Local).Format("2006-01-02 15:04"), "")
-				metaRow("内容编码", "#"+shortID(entry.ID), "")
-				metaRow("英文摘要", entry.Summary, "尚无摘要")
-				if entry.Note != "" {
-					metaRow("个人备注", entry.Note, "")
-				}
-			})
+		ui.Row().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
+			ui.Box().Style(btnStyle).Role(ui.RoleButton).Focusable().
+				OnClick(func() { a.ShareAsset(asset.ID, entry.Title) }).
+				Children(func() {
+					symbolIcon("square.and.arrow.up", svgShare, 12, s.Color{})
+					ui.Text("分享")
+				})
+			ui.Box().Style(btnStyle).Role(ui.RoleButton).Focusable().
+				OnClick(func() { a.CopyText(asset.LocalPath, "附件路径") }).
+				Children(func() {
+					symbolIcon("doc.on.doc", svgCopy, 12, s.Color{})
+					ui.Text("复制路径")
+				})
 		})
 	})
+}
+
+func (a *App) assetActionButtons(entry core.Entry, asset core.Asset) {
+	ui.Box().Style(s.Of(stSoftBtn, s.Height(28), s.Padding(0, 9), s.FontSize(12))).Role(ui.RoleButton).Focusable().
+		OnClick(func() { a.QuickLookAsset(asset.ID) }).
+		Children(func() {
+			symbolIcon("eye", svgEye, 12, s.Color{})
+			ui.Text("快速查看")
+		})
+	ui.Box().Style(s.Of(stSoftBtn, s.Height(28), s.Padding(0, 9), s.FontSize(12))).Role(ui.RoleButton).Focusable().
+		OnClick(func() { a.RevealAsset(asset.ID) }).
+		Children(func() {
+			symbolIcon("folder", svgFolder, 12, s.Color{})
+			ui.Text("访达显示")
+		})
+	ui.Box().Style(s.Of(stSoftBtn, s.Height(28), s.Padding(0, 9), s.FontSize(12))).Role(ui.RoleButton).Focusable().
+		OnClick(func() { a.ShareAsset(asset.ID, entry.Title) }).
+		Children(func() {
+			symbolIcon("square.and.arrow.up", svgShare, 12, s.Color{})
+			ui.Text("分享")
+		})
+	ui.Box().Style(s.Of(stSoftBtn, s.Height(28), s.Padding(0, 9), s.FontSize(12))).Role(ui.RoleButton).Focusable().
+		OnClick(func() { a.CopyText(asset.LocalPath, "附件路径") }).
+		Children(func() {
+			symbolIcon("doc.on.doc", svgCopy, 12, s.Color{})
+			ui.Text("复制路径")
+		})
 }
 
 func metaRow(label, value, fallback string) {
 	if value == "" {
 		value = fallback
 	}
-	ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
-		ui.Text(label).Style(s.Width(68), s.NoShrink(true), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.Text(value).Style(s.Grow(1), s.FontSize(12.5), s.LineHeight(1.55), s.TextColor(s.Palette.Text))
+	ui.Row().Style(s.Gap(10), s.Align(s.Start)).Children(func() {
+		ui.Text(label).Style(s.Width(60), s.NoShrink(true), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(value).Style(s.Grow(1), s.FontSize(12), s.LineHeight(1.55), s.TextColor(s.Palette.Text))
 	})
 }
 

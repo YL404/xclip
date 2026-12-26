@@ -11,9 +11,9 @@ import (
 	"github.com/egoist/mygo/ui/command"
 )
 
-func (a *App) dialogsAndOverlays() {
-	a.readerOverlay()
-	a.lightboxOverlay()
+func (a *App) dialogsAndOverlays(bar ui.Reader[ui.TitleBar]) {
+	a.readerOverlay(bar)
+	a.lightboxOverlay(bar)
 	a.editEntryDialog()
 	a.deleteConfirmDialog()
 	a.helpShortcutsDialog()
@@ -21,16 +21,18 @@ func (a *App) dialogsAndOverlays() {
 	a.dropZoneOverlay()
 }
 
-// editEntryDialog 提供可交互标签点选与 400 字符摘要计数的原生编辑对话框。
+// editEntryDialog 提供可交互标签点选、新增标签实时解析预览、400 字符摘要计数与未保存防误关。
 func (a *App) editEntryDialog() {
 	ui.DialogFor(a.editTarget, func(entry *core.Entry, panel ui.Element) {
 		panel.Label("编辑内容").Style(
 			s.Width(520), s.MaxWidth(s.Percent(92)),
 			s.Padding(22, 24), s.Gap(14),
 			s.Background(s.Palette.Surface), s.Radius(12),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.BorderWidth(1), s.BorderColor(s.LightDark(s.Transparent, s.Palette.Border)),
+			s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: s.LightDark(s.RGBA(12, 16, 24, 0.22), s.RGBA(0, 0, 0, 0.45))}),
 		)
 
+		origTags := slices.Clone(entry.Tags)
 		titleSig := ui.NewSignal(entry.Title)
 		summarySig := ui.NewSignal(entry.Summary)
 		noteSig := ui.NewSignal(entry.Note)
@@ -38,8 +40,43 @@ func (a *App) editEntryDialog() {
 		extraTagsSig := ui.NewSignal("")
 		errSig := ui.NewSignal("")
 		savingSig := ui.NewSignal(false)
+		confirmDiscard := ui.NewSignal(false)
+		forceClose := false
+
+		isDirty := func() bool {
+			if titleSig.Peek() != entry.Title ||
+				summarySig.Peek() != entry.Summary ||
+				noteSig.Peek() != entry.Note ||
+				strings.TrimSpace(extraTagsSig.Peek()) != "" {
+				return true
+			}
+			return !slices.Equal(chosenTags.Peek(), origTags)
+		}
+
+		// 若有未保存更改，第一次按 Esc / 点遮罩先提示确认，避免误丢输入。
+		ui.Watch(func() *core.Entry { return a.editTarget.Get() }, func(cur, prev *core.Entry) {
+			if cur == nil && prev == entry && !forceClose && isDirty() && !confirmDiscard.Peek() {
+				confirmDiscard.Set(true)
+				a.editTarget.Set(entry)
+			}
+		})
+
+		requestClose := func() {
+			if !isDirty() || confirmDiscard.Peek() {
+				forceClose = true
+				a.editTarget.Set(nil)
+				return
+			}
+			confirmDiscard.Set(true)
+		}
+
+		dismissNow := func() {
+			forceClose = true
+			a.editTarget.Set(nil)
+		}
 
 		toggleChosen := func(slug string) {
+			confirmDiscard.Set(false)
 			cur := chosenTags.Peek()
 			if slices.Contains(cur, slug) {
 				next := make([]string, 0, len(cur))
@@ -90,6 +127,7 @@ func (a *App) editEntryDialog() {
 				return
 			}
 			savingSig.Set(false)
+			forceClose = true
 			a.editTarget.Set(nil)
 		}
 
@@ -97,14 +135,19 @@ func (a *App) editEntryDialog() {
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 			ui.Text("编辑内容").Style(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
 			ui.Box().Style(stIconBtn).Role(ui.RoleButton).Label("关闭编辑").
-				OnClick(func() { a.editTarget.Set(nil) }).
+				OnClick(requestClose).
 				Children(func() { symbolIcon("xmark", svgClose, 15, s.Color{}) })
 		})
 
-		// 标题字段
+		// 标题字段：将初始选区置于开头，避免长标题打开时前半段被滚出视野
 		ui.Column().Style(s.Gap(5)).Children(func() {
 			ui.Text("标题").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text))
-			ui.TextInput(titleSig).OnSubmit(save).Label("标题").Focus()
+			titleField := ui.TextInput(titleSig).
+				OnChange(func() { confirmDiscard.Set(false) }).
+				OnSubmit(save)
+			titleField.Label("标题")
+			titleField.Focus()
+			titleField.SetTextSelection(0, 0)
 		})
 
 		// 英文摘要字段（含实时字符数）
@@ -122,16 +165,24 @@ func (a *App) editEntryDialog() {
 					return s.Of(s.FontSize(11.5), s.TextColor(col), stTabular)
 				}))
 			})
-			ui.TextArea(summarySig).Placeholder("用 1–2 句单行英文概括内容").Label("英文摘要").Style(s.Height(78))
+			ui.TextArea(summarySig).
+				OnChange(func() { confirmDiscard.Set(false) }).
+				Placeholder("用 1–2 句单行英文概括内容").
+				Label("英文摘要").
+				Style(s.Height(76))
 		})
 
 		// 个人备注字段
 		ui.Column().Style(s.Gap(5)).Children(func() {
 			ui.Text("个人备注").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text))
-			ui.TextArea(noteSig).Placeholder("补充自己的想法或使用场景").Label("个人备注").Style(s.Height(66))
+			ui.TextArea(noteSig).
+				OnChange(func() { confirmDiscard.Set(false) }).
+				Placeholder("补充自己的想法或使用场景").
+				Label("个人备注").
+				Style(s.Height(66))
 		})
 
-		// 已有标签快速点选 + 新增标签输入
+		// 已有标签快速点选 + 新增标签输入与实时解析预览
 		ui.Column().Style(s.Gap(6)).Children(func() {
 			ui.Text("标签").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text))
 			allTags := a.tags.Peek()
@@ -158,8 +209,43 @@ func (a *App) editEntryDialog() {
 					})
 				})
 			}
-			ui.TextInput(extraTagsSig).Placeholder("新增标签，逗号分隔，如 interaction:交互设计").OnSubmit(save).Label("新增标签")
-			ui.Text("点击上方标签快速增删；新建标签使用 英文标识:中文名称 格式。").Style(stTinyLabel)
+			ui.TextInput(extraTagsSig).
+				OnChange(func() { confirmDiscard.Set(false) }).
+				Placeholder("新增标签，逗号分隔，如 interaction:交互设计").
+				OnSubmit(save).
+				Label("新增标签")
+
+			ui.DynamicOn(func() string { return strings.TrimSpace(extraTagsSig.Get()) }, func(raw string) {
+				if raw == "" {
+					ui.Text("点击上方标签快速增删；新建标签使用 英文标识:中文名称 格式。").Style(stTinyLabel)
+					return
+				}
+				parsed := parseTagDrafts(raw, allTags)
+				ui.Row().Style(s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for _, p := range parsed {
+						if p.valid {
+							ui.Box().Style(s.Of(stSelectedTagPill, s.Height(22), s.FontSize(11.5))).Children(func() {
+								ui.Text("+ " + p.display)
+							})
+						} else {
+							ui.Text(fmt.Sprintf("“%s”需使用 英文标识:中文名称 格式", p.raw)).Style(s.FontSize(11.5), s.TextColor(colWarningText))
+						}
+					}
+				})
+			})
+		})
+
+		ui.Show(confirmDiscard, func() {
+			ui.Row().Style(
+				s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10),
+				s.Padding(8, 12), s.Radius(8), s.Background(colWarningBg),
+			).Children(func() {
+				ui.Text("有未保存的更改，确认要放弃吗？").Style(s.FontSize(12.5), s.TextColor(colWarningText))
+				ui.Box().Style(s.Of(stDangerBtn, s.Height(26), s.Padding(0, 9), s.FontSize(12))).
+					Role(ui.RoleButton).Focusable().
+					OnClick(dismissNow).
+					Children(func() { ui.Text("放弃更改") })
+			})
 		})
 
 		ui.Show(func() bool { return errSig.Get() != "" }, func() {
@@ -167,10 +253,45 @@ func (a *App) editEntryDialog() {
 		})
 
 		ui.Row().Style(s.Justify(s.End), s.Gap(8), s.MarginTop(4)).Children(func() {
-			ui.Button("取消").OnClick(func() { a.editTarget.Set(nil) })
+			ui.Button("取消").OnClick(requestClose)
 			ui.PrimaryButton("保存更改").Disabled(savingSig).OnClick(save)
 		})
 	})
+}
+
+type tagDraft struct {
+	raw     string
+	display string
+	valid   bool
+}
+
+func parseTagDrafts(raw string, existing []core.Tag) []tagDraft {
+	existingBySlug := make(map[string]string, len(existing))
+	for _, t := range existing {
+		existingBySlug[t.Slug] = t.Name
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]tagDraft, 0, len(parts))
+	for _, part := range parts {
+		trimmed := strings.TrimSpace(part)
+		if trimmed == "" {
+			continue
+		}
+		if name, ok := existingBySlug[trimmed]; ok {
+			out = append(out, tagDraft{raw: trimmed, display: name, valid: true})
+			continue
+		}
+		if slug, name, ok := strings.Cut(trimmed, ":"); ok {
+			slug = strings.TrimSpace(slug)
+			name = strings.TrimSpace(name)
+			if slug != "" && name != "" {
+				out = append(out, tagDraft{raw: trimmed, display: fmt.Sprintf("%s (%s)", name, slug), valid: true})
+				continue
+			}
+		}
+		out = append(out, tagDraft{raw: trimmed, valid: false})
+	}
+	return out
 }
 
 func (a *App) deleteConfirmDialog() {
@@ -198,13 +319,12 @@ func (a *App) deleteConfirmDialog() {
 	)
 }
 
-func (a *App) lightboxOverlay() {
+func (a *App) lightboxOverlay(bar ui.Reader[ui.TitleBar]) {
 	ui.DialogBase(a.lightboxOpen, func(backdrop, panel ui.Element) {
 		backdrop.Style(s.Of(stReaderBackdrop, s.Background(s.RGBA(8, 10, 14, 0.88))))
 		panel.Label("查看大图").Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Transparent))
 
-		images := func() []core.Asset {
-			e := a.readerEntry.Get()
+		entryImages := func(e *core.Entry) []core.Asset {
 			if e == nil {
 				return nil
 			}
@@ -216,8 +336,9 @@ func (a *App) lightboxOverlay() {
 			}
 			return out
 		}
+		images := func() []core.Asset { return entryImages(a.readerEntry.Get()) }
 		step := func(delta int) {
-			imgs := images()
+			imgs := entryImages(a.readerEntry.Peek())
 			if len(imgs) == 0 {
 				return
 			}
@@ -236,8 +357,23 @@ func (a *App) lightboxOverlay() {
 		ui.Shortcut(0, ui.KeyRight, func() { step(1) })
 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			// 顶部暗色工具条
-			ui.Row().Style(s.Height(52), s.Padding(0, 20), s.Align(s.Center), s.Gap(10), s.Background(s.RGBA(14, 16, 20, 0.85))).Children(func() {
+			// 顶部暗色工具条：避开窗口控制按钮（如 macOS 红绿灯），支持拖拽窗口
+			ui.Row().Style(s.Dynamic(func() s.Attr {
+				tb := bar.Get()
+				leftPad := float32(20)
+				if tb.Left > 0 {
+					leftPad = tb.Left + 12
+				}
+				rightPad := float32(20)
+				if tb.Right > 0 {
+					rightPad = tb.Right + 12
+				}
+				return s.Of(
+					s.Height(titleBarHeight), s.Padding(0, rightPad, 0, leftPad),
+					s.Align(s.Center), s.Gap(10),
+					s.Background(s.RGBA(14, 16, 20, 0.85)),
+				)
+			})).DragWindow().Children(func() {
 				ui.Text(func() string {
 					imgs := images()
 					idx := a.lightboxIndex.Get()
@@ -274,7 +410,7 @@ func (a *App) lightboxOverlay() {
 						}
 						return imgs[idx].ID
 					}, func(_ string) {
-						imgs := images()
+						imgs := entryImages(a.readerEntry.Peek())
 						idx := a.lightboxIndex.Peek()
 						if idx < 0 || idx >= len(imgs) {
 							return
@@ -294,10 +430,11 @@ func (a *App) lightboxOverlay() {
 func (a *App) helpShortcutsDialog() {
 	ui.Dialog(a.helpOpen, func(panel ui.Element) {
 		panel.Label("快捷键与说明").Style(
-			s.Width(440), s.MaxWidth(s.Percent(90)),
+			s.Width(450), s.MaxWidth(s.Percent(90)),
 			s.Padding(22, 24), s.Gap(12),
 			s.Background(s.Palette.Surface), s.Radius(12),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.BorderWidth(1), s.BorderColor(s.LightDark(s.Transparent, s.Palette.Border)),
+			s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: s.LightDark(s.RGBA(12, 16, 24, 0.22), s.RGBA(0, 0, 0, 0.45))}),
 		)
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 			ui.Text("阅读与检索").Style(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
@@ -310,13 +447,14 @@ func (a *App) helpShortcutsDialog() {
 
 		ui.Column().Style(s.Gap(8), s.PaddingTop(10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLineSubtle)).Children(func() {
 			shortcutRow("聚焦搜索框", "⌘ K / /")
-			shortcutRow("打开命令面板", "⌘ ⇧ P")
-			shortcutRow("选择文件收录", "⌘ O")
-			shortcutRow("收录文件夹", "⌘ ⇧ O")
+			shortcutRow("打开命令面板（操作、标签、条目）", "⌘ ⇧ P")
+			shortcutRow("选择文件 / 文件夹收录", "⌘ O / ⌘ ⇧ O")
 			shortcutRow("网格 / 列表视图", "⌘ 1 / ⌘ 2")
 			shortcutRow("显示 / 隐藏侧边栏", "⌘ \\")
 			shortcutRow("快速查看选中条目", "空格")
-			shortcutRow("阅读器切换上 / 下一条", "← / →")
+			shortcutRow("阅读器切上 / 下一条", "← / →")
+			shortcutRow("阅读器切视图标签", "⌘ 1 – 4")
+			shortcutRow("阅读器信息栏 / 编辑 / 复制编码", "⌘ I / ⌘ E / ⌘ ⇧ C")
 			shortcutRow("关闭浮层 / 清除搜索", "Esc")
 		})
 	})
@@ -332,45 +470,85 @@ func shortcutRow(label, keys string) {
 }
 
 func (a *App) commandPaletteOverlay() {
-	items := []command.Item{
-		{ID: "import-files", Title: "选择文件收录…", Detail: "一次可选择多个文件", Keywords: "import add file 收录 文件", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyO}},
-		{ID: "import-folder", Title: "收录文件夹…", Detail: "把整个目录作为一条内容保存", Keywords: "import folder dir 目录", Shortcut: ui.KeyShortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyO}},
-		{ID: "view-grid", Title: "切换到网格视图", Detail: "以视觉封面浏览内容库", Keywords: "grid 网格", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.Key1}},
-		{ID: "view-list", Title: "切换到列表视图", Detail: "高密度展示标题、摘要与命中片段", Keywords: "list 列表", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.Key2}},
-		{ID: "scope-all", Title: "查看全部内容", Detail: "清除当前筛选条件", Keywords: "all reset 全部"},
-		{ID: "scope-recent", Title: "查看最近浏览", Detail: "按最近打开顺序排列", Keywords: "recent history 最近"},
-		{ID: "scope-pending", Title: "查看待提炼条目", Detail: "尚无英文摘要的内容", Keywords: "pending summary 待提炼"},
-		{ID: "theme-cycle", Title: "切换深浅外观", Detail: "在跟随系统、浅色、深色之间切换", Keywords: "theme dark light 外观 主题"},
-		{ID: "toggle-sidebar", Title: "显示 / 隐藏侧边栏", Detail: "腾出更多浏览与阅读空间", Keywords: "sidebar 侧栏", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyBackslash}},
-		{ID: "refresh", Title: "刷新本地内容库", Detail: "重新加载数据库与标签统计", Keywords: "refresh reload 刷新", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyR}},
-		{ID: "help", Title: "快捷键与使用说明", Detail: "查看所有键盘操作提示", Keywords: "help shortcut 帮助 快捷键"},
+	itemsFn := func() []command.Item {
+		tags := a.tags.Get()
+		catalog := a.catalog.Get()
+		items := make([]command.Item, 0, 12+len(tags)+min(len(catalog), 24))
+
+		items = append(items,
+			command.Item{ID: "import-files", Title: "选择文件收录…", Detail: "一次可选择多个文件", Keywords: "import add file 收录 文件", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyO}},
+			command.Item{ID: "import-folder", Title: "收录文件夹…", Detail: "把整个目录作为一条内容保存", Keywords: "import folder dir 目录", Shortcut: ui.KeyShortcut{Mods: ui.Cmd | ui.Shift, Key: ui.KeyO}},
+			command.Item{ID: "view-grid", Title: "切换到网格视图", Detail: "以视觉封面浏览内容库", Keywords: "grid 网格", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.Key1}},
+			command.Item{ID: "view-list", Title: "切换到列表视图", Detail: "高密度展示标题、摘要与命中片段", Keywords: "list 列表", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.Key2}},
+			command.Item{ID: "scope-all", Title: "查看全部内容", Detail: "清除当前筛选条件", Keywords: "all reset 全部"},
+			command.Item{ID: "scope-recent", Title: "查看最近浏览", Detail: "按最近打开顺序排列", Keywords: "recent history 最近"},
+			command.Item{ID: "scope-pending", Title: "查看待提炼条目", Detail: "尚无英文摘要的内容", Keywords: "pending summary 待提炼"},
+			command.Item{ID: "theme-cycle", Title: "切换深浅外观", Detail: "在跟随系统、浅色、深色之间切换", Keywords: "theme dark light 外观 主题"},
+			command.Item{ID: "toggle-sidebar", Title: "显示 / 隐藏侧边栏", Detail: "腾出更多浏览与阅读空间", Keywords: "sidebar 侧栏", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyBackslash}},
+			command.Item{ID: "toggle-inspector", Title: "显示 / 隐藏阅读器信息栏", Detail: "展开或收起右侧摘要、备注与附件栏", Keywords: "inspector info 信息栏 侧栏", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyI}},
+			command.Item{ID: "refresh", Title: "刷新本地内容库", Detail: "重新加载数据库与标签统计", Keywords: "refresh reload 刷新", Shortcut: ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyR}},
+			command.Item{ID: "help", Title: "快捷键与使用说明", Detail: "查看所有键盘操作提示", Keywords: "help shortcut 帮助 快捷键"},
+		)
+
+		for _, t := range tags {
+			items = append(items, command.Item{
+				ID:       "tag:" + t.Slug,
+				Title:    "标签：" + t.Name,
+				Detail:   fmt.Sprintf("%s · %d 条", t.Slug, t.Count),
+				Keywords: "tag 标签 " + t.Slug + " " + t.Name,
+			})
+		}
+
+		limit := min(len(catalog), 24)
+		for i := 0; i < limit; i++ {
+			e := catalog[i]
+			sid := shortID(e.ID)
+			items = append(items, command.Item{
+				ID:       "entry:" + e.ID,
+				Title:    e.Title,
+				Detail:   fmt.Sprintf("#%s · %s", sid, relativeDate(e.CreatedAt)),
+				Keywords: sid + " " + e.Title + " " + e.Summary,
+			})
+		}
+
+		return items
 	}
 
-	command.Palette(a.palette, items, func(id string) {
-		switch id {
-		case "import-files":
+	command.Palette(a.palette, itemsFn, func(id string) {
+		switch {
+		case strings.HasPrefix(id, "tag:"):
+			slug := strings.TrimPrefix(id, "tag:")
+			a.CloseReader()
+			a.scope.Set(ScopeAll)
+			a.selectedTags.Set([]string{slug})
+		case strings.HasPrefix(id, "entry:"):
+			entryID := strings.TrimPrefix(id, "entry:")
+			a.OpenEntry(entryID, false)
+		case id == "import-files":
 			a.ChooseFilesAndImport()
-		case "import-folder":
+		case id == "import-folder":
 			a.ChooseFolderAndImport()
-		case "view-grid":
+		case id == "view-grid":
 			a.SetViewIndex(0)
-		case "view-list":
+		case id == "view-list":
 			a.SetViewIndex(1)
-		case "scope-all":
+		case id == "scope-all":
 			a.ResetBrowse()
-		case "scope-recent":
+		case id == "scope-recent":
 			a.SelectScope(ScopeRecent)
-		case "scope-pending":
+		case id == "scope-pending":
 			a.SelectScope(ScopePending)
-		case "theme-cycle":
+		case id == "theme-cycle":
 			a.CycleThemeMode()
-		case "toggle-sidebar":
+		case id == "toggle-sidebar":
 			a.ToggleSidebar()
-		case "refresh":
+		case id == "toggle-inspector":
+			a.ToggleInspector()
+		case id == "refresh":
 			a.media.Clear()
 			a.Refresh(true)
 			a.toast("正在刷新内容库")
-		case "help":
+		case id == "help":
 			a.helpOpen.Set(true)
 		}
 	})

@@ -128,6 +128,38 @@ func TestFormatAndAssetHelpers(t *testing.T) {
 	if resolved := resolveEntryAsset("https://example.com/a.png", "docs/README.md", assets); resolved != nil {
 		t.Fatalf("外链不得解析为本地附件，实际 %+v", resolved)
 	}
+
+	// 多文件组合标识
+	if got := bundleBadgeText([]core.Asset{
+		{ID: "a1", Path: "README.md", Kind: "text", Readable: true},
+		{ID: "a2", Path: "SpringSheet.swift", Kind: "code", Readable: true},
+	}); got != "2 文件 · 含代码" {
+		t.Fatalf("bundleBadgeText = %q, want 2 文件 · 含代码", got)
+	}
+	if got := bundleBadgeText([]core.Asset{
+		{ID: "i1", Path: "1.png", Kind: "image"},
+		{ID: "i2", Path: "2.png", Kind: "image"},
+	}); got != "" {
+		t.Fatalf("纯多图不应重复生成组合徽标，实际 %q", got)
+	}
+
+	// 搜索高亮切分（中英混排、大小写不敏感）
+	segs := splitHighlightSegments("SwiftUI 弹性抽屉 SpringSheet 交互", "swiftui 抽屉")
+	var matched []string
+	for _, seg := range segs {
+		if seg.match {
+			matched = append(matched, seg.text)
+		}
+	}
+	if len(matched) != 2 || matched[0] != "SwiftUI" || matched[1] != "抽屉" {
+		t.Fatalf("splitHighlightSegments 命中 = %v, want [SwiftUI 抽屉]", matched)
+	}
+
+	// 标签草稿解析
+	drafts := parseTagDrafts("golang, motion:动效设计, badtag", []core.Tag{{Slug: "golang", Name: "Go 语言"}})
+	if len(drafts) != 3 || !drafts[0].valid || !drafts[1].valid || drafts[2].valid {
+		t.Fatalf("parseTagDrafts 结果异常: %+v", drafts)
+	}
 }
 
 func TestBrowseScopeKindCountsAndViewSwitch(t *testing.T) {
@@ -197,6 +229,22 @@ func TestReaderEditAndDeleteFlow(t *testing.T) {
 		t.Fatalf("阅读器应展示条目标题")
 	}
 
+	// 验证文档+代码条目不重复生成冗余“概览”Tab，且右侧信息栏默认展示备注与摘要
+	tabs := readerTabsFor(entries[0])
+	if len(tabs) != 3 || tabs[0].tab != TabDocument || tabs[1].tab != TabCode || tabs[2].tab != TabFiles {
+		t.Fatalf("文档+代码条目 Tab 应为 [文档, 代码, 文件]，实际 %+v", tabs)
+	}
+	if !tt.HasText("适合用在移动端详情面板与桌面端浮层。") {
+		t.Fatalf("文档阅读时右侧信息栏应直接展示个人备注")
+	}
+	if err := tt.Click("显示或隐藏信息栏"); err != nil {
+		t.Fatal(err)
+	}
+	if app.inspectorOpen.Peek() {
+		t.Fatalf("点击信息栏开关后应收起右侧信息栏")
+	}
+	app.ToggleInspector()
+
 	// 切换到代码与文件标签页
 	if err := tt.Click("代码"); err != nil {
 		b, ok := tt.Find("代码")
@@ -238,6 +286,48 @@ func TestReaderEditAndDeleteFlow(t *testing.T) {
 	tt.Advance(100 * time.Millisecond)
 	if got := len(app.catalog.Peek()); got != 2 {
 		t.Fatalf("删除后应剩 2 条内容，实际 %d", got)
+	}
+
+	assertNoOwnUntracked(t, tt)
+}
+
+func TestFullscreenOverlaysAvoidTrafficLights(t *testing.T) {
+	rt, entries := seedLibrary(t)
+	app := New(Options{Runtime: rt, Prefs: NewMemoryPrefs(), BrandIcon: resources.IconPNG})
+	if err := app.RefreshSync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	tt := ui.NewTester(app.View, 1280, 820)
+	defer tt.Close()
+	tt.SetTitleBar(ui.TitleBar{Height: titleBarHeight, Left: 70})
+
+	// 打开纯图片条目并展开全屏阅读器
+	if err := app.OpenEntrySync(context.Background(), entries[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	app.readerExpanded.Set(true)
+	tt.Advance(200 * time.Millisecond)
+
+	crumbBounds, ok := tt.Find("内容库")
+	if !ok {
+		t.Fatalf("展开阅读器后应找到顶部面包屑")
+	}
+	if crumbBounds.X < 70+12 {
+		t.Fatalf("展开阅读器顶栏左侧未避开红绿灯：X=%.1f, want >= 82", crumbBounds.X)
+	}
+
+	// 打开查看大图浮层
+	app.lightboxIndex.Set(0)
+	app.lightboxOpen.Set(true)
+	tt.Advance(200 * time.Millisecond)
+
+	titleBounds, ok := tt.Find("palette-grid.png  (1 / 1)")
+	if !ok {
+		t.Fatalf("查看大图应展示文件名，当前文本：%v", tt.Texts())
+	}
+	if titleBounds.X < 70+12 {
+		t.Fatalf("查看大图顶栏文件名未避开红绿灯：X=%.1f, want >= 82", titleBounds.X)
 	}
 
 	assertNoOwnUntracked(t, tt)
@@ -325,4 +415,14 @@ func TestRenderVisualSnapshots(t *testing.T) {
 	cp := entries[0]
 	appEdit.editTarget.Set(&cp)
 	save("06-edit-dialog.png", ui.Render(appEdit.View, 1360, 860, 2))
+
+	// 7. 深色阅读器（文档 + 右侧信息栏）
+	appDarkReader := New(Options{Runtime: rt, Prefs: NewMemoryPrefs(), BrandIcon: resources.IconPNG})
+	_ = appDarkReader.RefreshSync(context.Background())
+	_ = appDarkReader.OpenEntrySync(context.Background(), entries[0].ID)
+	save("07-dark-reader-doc.png", ui.Render(func() {
+		ui.Current().SetTheme(NewDarkTheme())
+		appDarkReader.View()
+		ui.Current().SetTheme(NewDarkTheme())
+	}, 1360, 860, 2))
 }

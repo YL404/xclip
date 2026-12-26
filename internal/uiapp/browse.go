@@ -58,6 +58,12 @@ var (
 		s.FontWeight(s.Semibold),
 		s.Hover(s.Background(colAccentSoftHv), s.TextColor(s.Palette.Accent)),
 	)
+	stFilterChipDisabled = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(5),
+		s.Height(28), s.Padding(0, 10), s.Radius(6),
+		s.FontSize(12.5), s.TextColor(s.Palette.TextMuted),
+		s.Opacity(0.55),
+	)
 
 	stSelectedTagBar = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(6),
@@ -72,7 +78,7 @@ var (
 		s.Hover(s.Background(colAccentSoftHv)),
 	)
 
-	// 网格卡片样式：克制单层边框（不叠厚阴影），清晰内缩圆角
+	// 网格卡片样式：固定 1px 边框 + 选中态外环，彻底消除切换选中时的 1px 内缩抖动
 	stCard = s.Of(
 		s.Width(s.Fill), s.Height(s.Fill),
 		s.Background(colCardBg),
@@ -83,10 +89,11 @@ var (
 	)
 	stCardSelected = s.Of(
 		stCard,
-		s.BorderWidth(2), s.BorderColor(s.Palette.Accent),
+		s.BorderColor(s.Palette.Accent),
+		s.Shadow(s.BoxShadow{Spread: 2, Color: s.Palette.Selection}),
 	)
 	stCardCover = s.Of(
-		s.Width(s.Fill), s.Height(146), s.NoShrink(true),
+		s.Width(s.Fill), s.Height(148), s.NoShrink(true),
 		s.Background(colCoverBg), s.Overflow(s.Clip),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
 	)
@@ -105,10 +112,24 @@ var (
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(colAccentSoft), s.TextColor(s.Palette.Accent)),
 	)
+	stMoreTag = s.Of(
+		s.Height(22), s.Padding(0, 6), s.Radius(4),
+		s.Align(s.Center), s.Justify(s.Center),
+		s.Background(colChipBg), s.TextColor(s.Palette.TextMuted),
+		s.FontSize(11), stTabular, s.NoWrap(true),
+	)
 	stOverlayBadge = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
 		s.Padding(2, 6), s.Radius(5),
 		s.Background(colOverlayPill), s.TextColor(colOverlayText),
-		s.FontSize(11), s.Font("monospace"), stTabular,
+		s.FontSize(11), stTabular, s.NoWrap(true),
+	)
+	stPaperBundleBadge = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4),
+		s.Padding(2, 6), s.Radius(5),
+		s.Background(s.Palette.Surface), s.TextColor(s.Palette.TextMuted),
+		s.BorderWidth(1), s.BorderColor(colLineCard),
+		s.FontSize(10.5), stTabular, s.NoWrap(true),
 	)
 	stPlayPill = s.Of(
 		s.Width(30), s.Height(30), s.Radius(15),
@@ -117,12 +138,15 @@ var (
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.Accent)),
 	)
+	stPendingDot = s.Of(
+		s.Width(6), s.Height(6), s.Radius(3), s.NoShrink(true),
+		s.Background(colPendingDot),
+	)
 
-	// 列表行样式：紧凑清晰、一屏可扫十几条
+	// 列表行样式：圆角干净悬停行，不再把圆角与全宽底边分割线混叠
 	stListRow = s.Of(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12),
 		s.Width(s.Fill), s.Height(s.Fill), s.Padding(8, 12), s.Radius(8),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLineSubtle),
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 	)
@@ -131,14 +155,28 @@ var (
 		s.Background(colAccentSoft),
 		s.Hover(s.Background(colAccentSoftHv)),
 	)
-	stListThumb = s.Of(
-		s.Width(92), s.Height(56), s.NoShrink(true), s.Radius(6), s.Overflow(s.Clip),
+	stListThumbMedia = s.Of(
+		s.Width(64), s.Height(46), s.NoShrink(true), s.Radius(6), s.Overflow(s.Clip),
 		s.Background(colCoverBg), s.BorderWidth(1), s.BorderColor(colMediaInset),
+	)
+	stListThumbIcon = s.Of(
+		s.Width(64), s.Height(46), s.NoShrink(true), s.Radius(6), s.Overflow(s.Clip),
+		s.Background(colPaperBg), s.BorderWidth(1), s.BorderColor(colLineCard),
+		s.Align(s.Center), s.Justify(s.Center),
+	)
+	stListThumbCode = s.Of(
+		s.Width(64), s.Height(46), s.NoShrink(true), s.Radius(6), s.Overflow(s.Clip),
+		s.Background(colCodeBg), s.BorderWidth(1), s.BorderColor(colMediaInset),
+		s.Align(s.Center), s.Justify(s.Center),
 	)
 	stMatchBadge = s.Of(
 		s.Padding(1, 6), s.Radius(4),
-		s.Background(colMatchBg), s.TextColor(s.Palette.Text),
+		s.Background(colMatchBg), s.TextColor(colMatchText),
 		s.FontSize(11), s.Font("monospace"), s.NoWrap(true),
+	)
+	stMatchHighlight = s.Of(
+		s.Background(colMatchBg), s.TextColor(colMatchText),
+		s.FontWeight(s.Semibold), s.Padding(0, 3), s.Radius(3),
 	)
 )
 
@@ -189,69 +227,103 @@ func (a *App) topbar(bar ui.Reader[ui.TitleBar]) {
 
 		// 固定宽度搜索框：高频 ⌘K 聚焦不触发宽度布局跳动
 		sf := ui.SearchField(a.searchInput).
-			Placeholder("搜索标题、正文或代码  ⌘K").
+			Placeholder("搜索标题、正文或代码 (⌘K)").
 			OnChange(func() { a.onSearchInputChanged(a.searchInput.Peek()) }).
 			OnSubmit(func() { a.applyQuery(strings.TrimSpace(a.searchInput.Peek())) })
 		sf.Label("搜索内容").Style(s.Width(284), s.NoShrink(true))
 		a.searchField = sf.Element
 
-		// 原生收录菜单按钮（保证图标与文字在深浅模式下均使用 AccentText 清晰对比）
+		// 原生收录菜单按钮（导入中显示状态并禁用防重复提交）
 		ui.Row().
 			Role(ui.RoleButton).Focusable().Label("收录内容").
+			Disabled(a.importing).
 			Menu(func(m *ui.Menu) {
 				m.Item("收录文件夹…").Shortcut(ui.Cmd|ui.Shift, ui.KeyO).OnClick(a.ChooseFolderAndImport)
 				m.Item("选择文件…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.ChooseFilesAndImport)
 			}).
-			Style(
-				s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-				s.Height(30), s.Padding(0, 10, 0, 11), s.Radius(6),
-				s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
-				s.FontSize(12.5), s.FontWeight(s.Semibold),
-				s.Cursor(s.CursorPointer),
-				s.Hover(s.Background(s.Palette.AccentHover)),
-				s.Pressed(s.Background(s.Palette.AccentPressed)),
-				s.NoShrink(true),
-			).
+			Style(s.Dynamic(func() s.Attr {
+				base := s.Of(
+					s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
+					s.Height(30), s.Padding(0, 10, 0, 11), s.Radius(6),
+					s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
+					s.FontSize(12.5), s.FontWeight(s.Semibold),
+					s.NoShrink(true),
+				)
+				if a.importing.Get() {
+					return s.Of(base, s.Opacity(0.72))
+				}
+				return s.Of(
+					base,
+					s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(s.Palette.AccentHover)),
+					s.Pressed(s.Background(s.Palette.AccentPressed)),
+				)
+			})).
 			Children(func() {
-				symbolIcon("plus", svgPlus, 13, s.Palette.AccentText)
-				ui.Text("收录").Style(s.TextColor(s.Palette.AccentText))
-				symbolIcon("chevron.down", svgChevronD, 11, s.Palette.AccentText)
+				ui.Show(a.importing, func() {
+					ui.Text("收录中…").Style(s.TextColor(s.Palette.AccentText))
+				}, func() {
+					symbolIcon("plus", svgPlus, 13, s.Palette.AccentText)
+					ui.Text("收录").Style(s.TextColor(s.Palette.AccentText))
+					symbolIcon("chevron.down", svgChevronD, 11, s.Palette.AccentText)
+				})
 			})
 	})
 }
 
 func (a *App) filterToolbar() {
 	ui.Row().Style(stFilterBar).Children(func() {
-		// 类型筛选筹码：基于 scopedBeforeKind 计算，数量与当前范围/搜索结果完全一致
+		// 类型筛选筹码：计数为 0 的类型自动降噪禁用，避免无效空点击，并保持清晰对比度。
 		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Wrap(true), s.MinWidth(0), s.Grow(1)).Children(func() {
 			for _, opt := range kindFilters {
 				k := opt.kind
 				label := opt.label
+				countForKind := func() int {
+					base := a.scopedBeforeKind.Get()
+					if k == "" {
+						return len(base)
+					}
+					n := 0
+					for _, entry := range base {
+						if hasAssetKind(entry.Assets, k) {
+							n++
+						}
+					}
+					return n
+				}
+				isDisabled := func() bool {
+					return k != "" && a.kind.Get() != k && countForKind() == 0
+				}
+
 				ui.Box().
 					Style(s.Dynamic(func() s.Attr {
 						if a.kind.Get() == k {
 							return stFilterChipActive
 						}
+						if isDisabled() {
+							return stFilterChipDisabled
+						}
 						return stFilterChip
 					})).
+					Disabled(isDisabled).
 					Role(ui.RoleButton).Focusable().
 					Label("筛选" + label).
-					OnClick(func() { a.kind.Set(k) }).
+					OnClick(func() {
+						if !isDisabled() {
+							a.kind.Set(k)
+						}
+					}).
 					Children(func() {
 						ui.Text(label)
 						ui.Text(func() string {
-							base := a.scopedBeforeKind.Get()
-							if k == "" {
-								return itoa(len(base))
+							return itoa(countForKind())
+						}).Style(s.Dynamic(func() s.Attr {
+							col := s.Palette.TextMuted
+							if a.kind.Get() == k {
+								col = s.Palette.Accent
 							}
-							n := 0
-							for _, entry := range base {
-								if hasAssetKind(entry.Assets, k) {
-									n++
-								}
-							}
-							return itoa(n)
-						}).Style(s.Of(s.FontSize(11), s.Opacity(0.7), stTabular))
+							return s.Of(s.FontSize(11.5), s.TextColor(col), stTabular)
+						}))
 					})
 			}
 		})
@@ -398,7 +470,7 @@ func (a *App) gridView() {
 	ui.GridView(a.visibleEntries, func(e core.SearchResult) string { return e.ID }, func(entry core.SearchResult, r ui.ListRow) {
 		a.entryCard(entry, r)
 	}).
-		CellSize(244, 246).
+		CellSize(244, 248).
 		Select(a.selectedID).
 		ItemLabel(func(e core.SearchResult) string { return e.Title }).
 		OnActivate(func(e core.SearchResult) { a.OpenEntry(e.ID, false) }).
@@ -410,12 +482,12 @@ func (a *App) listView() {
 	ui.List(a.visibleEntries, func(e core.SearchResult) string { return e.ID }, func(entry core.SearchResult, r ui.ListRow) {
 		a.entryListRow(entry, r)
 	}).
-		RowHeight(74).
+		RowHeight(72).
 		Select(a.selectedID).
 		RowLabel(func(e core.SearchResult) string { return e.Title }).
 		OnActivate(func(e core.SearchResult) { a.OpenEntry(e.ID, false) }).
 		Label("内容列表").
-		Style(s.Grow(1), s.MinHeight(0), s.Padding(8, 16, 28, 16))
+		Style(s.Grow(1), s.MinHeight(0), s.Padding(10, 16, 28, 16))
 }
 
 func (a *App) entryCard(entry core.SearchResult, r ui.ListRow) {
@@ -459,8 +531,19 @@ func (a *App) entryCard(entry core.SearchResult, r ui.ListRow) {
 							OnClick(func() { a.ToggleTag(slug) }).
 							Children(func() { ui.Text(func() string { return a.tagName(slug) }) })
 					}
+					if extra := len(entry.Tags) - limit; extra > 0 {
+						ui.Box().Style(stMoreTag).Children(func() {
+							ui.Text(fmt.Sprintf("+%d", extra))
+						})
+					}
 				})
-				ui.Text(relativeDate(entry.CreatedAt)).Style(s.Of(stTinyLabel, stTabular, s.NoShrink(true)))
+
+				ui.Row().Style(s.Align(s.Center), s.Gap(5), s.NoShrink(true)).Children(func() {
+					if strings.TrimSpace(entry.Summary) == "" {
+						ui.Box().Style(stPendingDot).Tooltip("待提炼：尚无英文摘要")
+					}
+					ui.Text(relativeDate(entry.CreatedAt)).Style(s.Of(stTinyLabel, stTabular))
+				})
 			})
 		})
 	})
@@ -468,6 +551,9 @@ func (a *App) entryCard(entry core.SearchResult, r ui.ListRow) {
 
 func (a *App) cardCover(entry core.Entry, asset *core.Asset) {
 	uiCtx := ui.Current()
+	bundle := bundleBadgeText(entry.Assets)
+	isDarkSurface := asset != nil && (asset.Kind == "image" || asset.Kind == "video" || asset.Kind == "code")
+
 	ui.ZStack().Style(stCardCover).Children(func() {
 		if asset == nil {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
@@ -551,14 +637,12 @@ func (a *App) cardCover(entry core.Entry, asset *core.Asset) {
 			})
 
 		case "text":
+			// 纸面底色与白色/深灰卡片拉开清晰亮度层；去掉封面内重复的“文档”小标签，直接突出正文摘录。
 			txtSig := a.media.Text(entry.ID, *asset, uiCtx)
 			name, _ := pathParts(asset.Path)
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colPaperBg), s.Padding(13, 14), s.Gap(6), s.Justify(s.SpaceBetween)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colPaperBg), s.Padding(12, 14, 11, 14), s.Gap(6), s.Justify(s.SpaceBetween)).Children(func() {
 				ui.Column().Style(s.Gap(5)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-						symbolIcon("doc.text", svgDoc, 11, s.Palette.TextMuted)
-						ui.Text("文档").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-					})
+					ui.Text(name).Style(s.Font("monospace"), s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					ui.Text(func() string {
 						if ex := contentExcerpt(txtSig.Get()); ex != "" {
 							return ex
@@ -567,9 +651,16 @@ func (a *App) cardCover(entry core.Entry, asset *core.Asset) {
 							return entry.Summary
 						}
 						return entry.Title
-					}).Style(s.FontSize(12.5), s.LineHeight(1.5), s.TextColor(s.Palette.Text), s.MaxLines(4))
+					}).Style(s.FontSize(12.5), s.LineHeight(1.55), s.TextColor(s.Palette.Text), s.MaxLines(4))
 				})
-				ui.Text(name).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				if bundle != "" {
+					ui.Row().Style(s.Align(s.Center)).Children(func() {
+						ui.Row().Style(stPaperBundleBadge).Children(func() {
+							symbolIcon("square.stack.3d.up", svgLayers, 11, s.Palette.TextMuted)
+							ui.Text(bundle)
+						})
+					})
+				}
 			})
 
 		default:
@@ -582,9 +673,24 @@ func (a *App) cardCover(entry core.Entry, asset *core.Asset) {
 			})
 		}
 
+		// 非文档封面的多文件组合标识：避开视频播放按钮，统一置于左上角
+		if bundle != "" && asset.Kind != "text" {
+			badgeStyle := stPaperBundleBadge
+			iconCol := s.Palette.TextMuted
+			if isDarkSurface {
+				badgeStyle = stOverlayBadge
+				iconCol = colOverlayText
+			}
+			ui.Row().Style(s.Of(badgeStyle, s.Position(s.Absolute), s.Left(8), s.Top(8))).Children(func() {
+				symbolIcon("square.stack.3d.up", svgLayers, 11, iconCol)
+				ui.Text(bundle)
+			})
+		}
+
 		// 右上角短码提示：静息态隐藏以保持封面纯净，悬停或键盘聚焦时浮现方便一键复制
 		ui.Box().Style(s.Of(
 			stOverlayBadge,
+			s.Font("monospace"),
 			s.Position(s.Absolute), s.Right(8), s.Top(8),
 			s.Cursor(s.CursorPointer),
 			s.Opacity(0),
@@ -606,107 +712,153 @@ func (a *App) entryListRow(entry core.SearchResult, r ui.ListRow) {
 	uiCtx := ui.Current()
 	match := firstMatch(entry)
 	q := a.query.Peek()
+	bundle := bundleBadgeText(entry.Assets)
 
-	row := ui.Row().
-		Style(s.Dynamic(func() s.Attr {
-			if r.Selected() {
-				return stListRowSelected
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(2, 0)).Children(func() {
+		row := ui.Row().
+			Style(s.Dynamic(func() s.Attr {
+				if r.Selected() {
+					return stListRowSelected
+				}
+				return stListRow
+			})).
+			OnClick(func() { a.OpenEntry(entry.ID, false) }).
+			ContextMenu(func(m *ui.Menu) { a.buildEntryMenu(m, entry.Entry) })
+
+		if asset != nil {
+			if dragData, ok := a.AssetDragData(*asset); ok {
+				row.DragData(dragData).DragStartDistance(8)
 			}
-			return stListRow
-		})).
-		OnClick(func() { a.OpenEntry(entry.ID, false) }).
-		ContextMenu(func(m *ui.Menu) { a.buildEntryMenu(m, entry.Entry) })
-
-	if asset != nil {
-		if dragData, ok := a.AssetDragData(*asset); ok {
-			row.DragData(dragData).DragStartDistance(8)
 		}
-	}
 
-	row.Children(func() {
-		// 左侧缩略图
-		ui.ZStack().Style(stListThumb).Children(func() {
-			if asset == nil {
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					symbolIcon("doc", svgDoc, 18, s.Palette.TextMuted)
-				})
-				return
-			}
-			switch asset.Kind {
-			case "image":
-				imgSig := a.media.Image(*asset, 320, uiCtx)
-				ui.Show(func() bool { return imgSig.Get() != nil }, func() {
-					ui.Image(imgSig).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-				}, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						symbolIcon("photo", svgImage, 16, s.Palette.TextMuted)
-					})
-				})
-			case "video":
-				vidSig := a.media.VideoPreview(*asset, uiCtx)
-				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colCodeBg)).Children(func() {
-					ui.Show(func() bool { return vidSig.Get().Poster != nil }, func() {
-						ui.Image(func() ui.ImageSource { return vidSig.Get().Poster }).
-							Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-					}, func() {
-						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							symbolIcon("film", svgVideo, 16, colCodeMuted)
+		row.Children(func() {
+			// 左侧缩略图：图片/视频保持宽画幅，文档/代码/其他收紧为 44×44 精致类型块消除留白。
+			if asset != nil && (asset.Kind == "image" || asset.Kind == "video") {
+				ui.ZStack().Style(stListThumbMedia).Children(func() {
+					switch asset.Kind {
+					case "image":
+						imgSig := a.media.Image(*asset, 320, uiCtx)
+						ui.Show(func() bool { return imgSig.Get() != nil }, func() {
+							ui.Image(imgSig).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+						}, func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+								symbolIcon("photo", svgImage, 16, s.Palette.TextMuted)
+							})
 						})
-					})
+					case "video":
+						vidSig := a.media.VideoPreview(*asset, uiCtx)
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colCodeBg)).Children(func() {
+							ui.Show(func() bool { return vidSig.Get().Poster != nil }, func() {
+								ui.Image(func() ui.ImageSource { return vidSig.Get().Poster }).
+									Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+							}, func() {
+								ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+									symbolIcon("film", svgVideo, 16, colCodeMuted)
+								})
+							})
+						})
+						ui.Box().Style(s.Of(
+							s.Width(20), s.Height(20), s.Radius(10),
+							s.Align(s.Center), s.Justify(s.Center),
+							s.Background(colOverlayPill), s.Position(s.Absolute), s.Left(6), s.Bottom(6),
+						)).Children(func() {
+							symbolIcon("play.fill", svgPlay, 8, colOverlayText)
+						})
+					}
 				})
-			case "code":
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colCodeBg), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					symbolIcon("chevron.left.forwardslash.chevron.right", svgCode, 16, colCodeText)
+			} else if asset != nil && asset.Kind == "code" {
+				ui.Box().Style(stListThumbCode).Children(func() {
+					symbolIcon("chevron.left.forwardslash.chevron.right", svgCode, 17, colCodeText)
 				})
-			default:
-				sf, fb := assetSymbolName(asset.Kind)
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			} else {
+				kind := "file"
+				if asset != nil {
+					kind = asset.Kind
+				}
+				sf, fb := assetSymbolName(kind)
+				ui.Box().Style(stListThumbIcon).Children(func() {
 					symbolIcon(sf, fb, 18, s.Palette.TextMuted)
 				})
 			}
-		})
 
-		// 中间主文案区：标题 + 命中片段/备注/摘要
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-			ui.Text(entry.Title).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true))
-			if q != "" && match != nil && strings.TrimSpace(match.Snippet) != "" {
-				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-					loc := "信息命中"
-					if match.Path != "" {
-						loc = match.Path
-						if match.Line > 0 {
-							loc = fmt.Sprintf("%s:%d", match.Path, match.Line)
-						}
+			// 中间主文案区：标题 + 紧贴的多文件微标 / 命中高亮片段 / 备注或摘要
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
+					ui.Text(entry.Title).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true), s.MinWidth(0))
+					if bundle != "" {
+						ui.Row().Style(s.Of(stPaperBundleBadge, s.NoShrink(true))).Children(func() {
+							symbolIcon("square.stack.3d.up", svgLayers, 11, s.Palette.TextMuted)
+							ui.Text(bundle)
+						})
 					}
-					ui.Text(loc).Style(stMatchBadge)
-					ui.Text(strings.TrimSpace(match.Snippet)).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 				})
-			} else {
-				desc := entry.Note
-				if desc == "" {
-					desc = entry.Summary
-				}
-				if desc == "" {
-					desc = fmt.Sprintf("%d 个文件 · 已收录到本地", len(entry.Assets))
-				}
-				ui.Text(desc).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			}
-		})
 
-		// 右侧标签 + 编码 + 日期
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-			limit := min(len(entry.Tags), 2)
-			for i := 0; i < limit; i++ {
-				slug := entry.Tags[i]
-				ui.Box().Style(stMiniTag).
-					Role(ui.RoleButton).
-					OnClick(func() { a.ToggleTag(slug) }).
-					Children(func() { ui.Text(func() string { return a.tagName(slug) }) })
-			}
-			ui.Text("#"+shortID(entry.ID)).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-			ui.Text(relativeDate(entry.CreatedAt)).Style(s.Of(stTinyLabel, stTabular, s.Width(62), s.TextAlign(s.End)))
+				if q != "" && match != nil && strings.TrimSpace(match.Snippet) != "" {
+					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
+						loc := "信息命中"
+						if match.Path != "" {
+							loc = match.Path
+							if match.Line > 0 {
+								loc = fmt.Sprintf("%s:%d", match.Path, match.Line)
+							}
+						}
+						ui.Text(loc).Style(stMatchBadge)
+						renderHighlightedSnippet(strings.TrimSpace(match.Snippet), q)
+					})
+				} else {
+					desc := entry.Note
+					if desc == "" {
+						desc = entry.Summary
+					}
+					if desc == "" {
+						desc = fmt.Sprintf("%d 个文件，已保存在本地库", len(entry.Assets))
+					}
+					ui.Text(desc).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}
+			})
+
+			// 右侧标签 + 可点击短码 + 待提炼圆点 + 日期
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+				limit := min(len(entry.Tags), 2)
+				for i := 0; i < limit; i++ {
+					slug := entry.Tags[i]
+					ui.Box().Style(stMiniTag).
+						Role(ui.RoleButton).
+						OnClick(func() { a.ToggleTag(slug) }).
+						Children(func() { ui.Text(func() string { return a.tagName(slug) }) })
+				}
+				if extra := len(entry.Tags) - limit; extra > 0 {
+					ui.Box().Style(stMoreTag).Children(func() {
+						ui.Text(fmt.Sprintf("+%d", extra))
+					})
+				}
+				ui.Box().Style(s.Of(stMiniTag, s.Font("monospace"), s.FontSize(11))).
+					Role(ui.RoleButton).Label("复制内容编码 #" + shortID(entry.ID)).
+					Tooltip("点击复制内容编码").
+					OnClick(func() { a.CopyEntryID(entry.ID) }).
+					Children(func() { ui.Text("#" + shortID(entry.ID)) })
+				ui.Row().Style(s.Align(s.Center), s.Justify(s.End), s.Gap(5), s.Width(66), s.NoShrink(true)).Children(func() {
+					if strings.TrimSpace(entry.Summary) == "" {
+						ui.Box().Style(stPendingDot).Tooltip("待提炼：尚无英文摘要")
+					}
+					ui.Text(relativeDate(entry.CreatedAt)).Style(s.Of(stTinyLabel, stTabular))
+				})
+			})
 		})
 	})
+}
+
+func renderHighlightedSnippet(snippet, query string) {
+	segs := splitHighlightSegments(snippet, query)
+	ui.RichText(func() {
+		for _, seg := range segs {
+			if seg.match {
+				ui.Text(seg.text).Style(stMatchHighlight)
+			} else {
+				ui.Text(seg.text)
+			}
+		}
+	}).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 }
 
 func (a *App) buildEntryMenu(m *ui.Menu, entry core.Entry) {

@@ -120,6 +120,7 @@ type App struct {
 	// 界面偏好
 	themeMode        *ui.Signal[ThemeMode]
 	sidebarCollapsed *ui.Signal[bool]
+	inspectorOpen    *ui.Signal[bool]
 	tagsExpanded     *ui.Signal[bool]
 	history          *ui.Signal[[]string]
 	playbackMu       sync.Mutex
@@ -201,6 +202,8 @@ func New(opts Options) *App {
 	prefs.Get("tagsExpanded", &tagsExpanded)
 	var sidebarCollapsed bool
 	prefs.Get("sidebarCollapsed", &sidebarCollapsed)
+	inspectorOpen := true
+	prefs.Get("inspectorOpen", &inspectorOpen)
 	var history []string
 	prefs.Get("history", &history)
 	playback := make(map[string]float64)
@@ -227,6 +230,7 @@ func New(opts Options) *App {
 		savedView:        savedViewIdx,
 		themeMode:        ui.NewSignal(savedTheme),
 		sidebarCollapsed: ui.NewSignal(sidebarCollapsed),
+		inspectorOpen:    ui.NewSignal(inspectorOpen),
 		tagsExpanded:     ui.NewSignal(tagsExpanded),
 		history:          ui.NewSignalFunc(history, slices.Equal[[]string]),
 		playback:         playback,
@@ -365,6 +369,12 @@ func (a *App) ToggleSidebar() {
 	next := !a.sidebarCollapsed.Peek()
 	a.sidebarCollapsed.Set(next)
 	_ = a.prefs.Set("sidebarCollapsed", next)
+}
+
+func (a *App) ToggleInspector() {
+	next := !a.inspectorOpen.Peek()
+	a.inspectorOpen.Set(next)
+	_ = a.prefs.Set("inspectorOpen", next)
 }
 
 func (a *App) ToggleTagsExpanded() {
@@ -717,7 +727,55 @@ func initialTabFor(asset *core.Asset) ReaderTab {
 	if asset.Kind == "text" && asset.Readable {
 		return TabDocument
 	}
-	return TabOverview
+	if isMediaKind(asset.Kind) {
+		return TabOverview
+	}
+	return TabFiles
+}
+
+func isMediaKind(kind string) bool {
+	return kind == "image" || kind == "video" || kind == "audio"
+}
+
+type readerTabSpec struct {
+	tab   ReaderTab
+	label string
+	count int
+}
+
+// readerTabsFor 仅生成条目真正拥有独立内容的视图标签，避免“概览”与文档/代码页重复。
+func readerTabsFor(entry core.Entry) []readerTabSpec {
+	docs := filterReadableAssets(entry.Assets, "text")
+	codes := filterReadableAssets(entry.Assets, "code")
+	mediaCount := 0
+	for _, item := range entry.Assets {
+		if isMediaKind(item.Kind) {
+			mediaCount++
+		}
+	}
+
+	tabs := make([]readerTabSpec, 0, 4)
+	if mediaCount > 0 {
+		label := "媒体"
+		count := 0
+		if mediaCount > 1 {
+			count = mediaCount
+		}
+		tabs = append(tabs, readerTabSpec{tab: TabOverview, label: label, count: count})
+	}
+	if len(docs) > 0 {
+		label := "文档"
+		count := 0
+		if len(docs) > 1 {
+			count = len(docs)
+		}
+		tabs = append(tabs, readerTabSpec{tab: TabDocument, label: label, count: count})
+	}
+	if len(codes) > 0 {
+		tabs = append(tabs, readerTabSpec{tab: TabCode, label: "代码", count: len(codes)})
+	}
+	tabs = append(tabs, readerTabSpec{tab: TabFiles, label: "文件", count: len(entry.Assets)})
+	return tabs
 }
 
 func (a *App) recordHistory(entryID string) {
@@ -793,8 +851,17 @@ func (a *App) SelectReaderTab(tab ReaderTab) {
 	}
 	switch tab {
 	case TabOverview:
-		if p := primaryAsset(entry.Assets); p != nil {
-			a.readerAssetID.Set(p.ID)
+		cur := findAsset(entry.Assets, a.readerAssetID.Peek())
+		if cur == nil || !isMediaKind(cur.Kind) {
+			for i := range entry.Assets {
+				if isMediaKind(entry.Assets[i].Kind) {
+					a.readerAssetID.Set(entry.Assets[i].ID)
+					return
+				}
+			}
+			if p := primaryAsset(entry.Assets); p != nil {
+				a.readerAssetID.Set(p.ID)
+			}
 		}
 	case TabDocument:
 		cur := findAsset(entry.Assets, a.readerAssetID.Peek())

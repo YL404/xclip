@@ -82,7 +82,7 @@ func (a *App) View() {
 				})
 				a.browsePane(bar)
 			})
-			a.dialogsAndOverlays()
+			a.dialogsAndOverlays(bar)
 		})
 }
 
@@ -102,8 +102,18 @@ func (a *App) registerShortcuts() {
 		a.Refresh(true)
 		a.toast("正在刷新内容库")
 	})
-	ui.Shortcut(ui.Cmd, ui.Key1, func() { a.SetViewIndex(0) })
-	ui.Shortcut(ui.Cmd, ui.Key2, func() { a.SetViewIndex(1) })
+	ui.Shortcut(ui.Cmd, ui.Key1, func() {
+		if a.readerOpen.Peek() {
+			return
+		}
+		a.SetViewIndex(0)
+	})
+	ui.Shortcut(ui.Cmd, ui.Key2, func() {
+		if a.readerOpen.Peek() {
+			return
+		}
+		a.SetViewIndex(1)
+	})
 	ui.Shortcut(ui.Cmd, ui.KeyBackslash, a.ToggleSidebar)
 	ui.Shortcut(0, ui.KeySpace, func() {
 		if ui.Current().FocusTakesText() || a.readerOpen.Peek() || a.palette.Open.Peek() || a.helpOpen.Peek() {

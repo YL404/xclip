@@ -40,11 +40,11 @@ func (m ThemeMode) Next() ThemeMode {
 
 // 遵循 Operate + Read 色彩层级：克制中性灰阶 + 钢靛主强调色，明暗两套独立标定亮度阶梯与对比度。
 var (
-	colCanvasSubtle = s.LightDark(s.Hex("#EFF1F5"), s.Hex("#1A1C21"))
+	colCanvasSubtle = s.LightDark(s.Hex("#EEF0F5"), s.Hex("#181A1F"))
 	colCardBg       = s.LightDark(s.Hex("#FFFFFF"), s.Hex("#1E2025"))
-	colCardHover    = s.LightDark(s.Hex("#F8F9FB"), s.Hex("#24272E"))
-	colCoverBg      = s.LightDark(s.Hex("#ECEEF2"), s.Hex("#15171B"))
-	colPaperBg      = s.LightDark(s.Hex("#FAFBFD"), s.Hex("#202329"))
+	colCardHover    = s.LightDark(s.Hex("#F8F9FC"), s.Hex("#24272F"))
+	colCoverBg      = s.LightDark(s.Hex("#EAECEF"), s.Hex("#15171C"))
+	colPaperBg      = s.LightDark(s.Hex("#F3F5F9"), s.Hex("#171A20"))
 	colCodeBg       = s.LightDark(s.Hex("#181B20"), s.Hex("#111317"))
 	colCodeText     = s.Hex("#DCE2EC")
 	colCodeMuted    = s.Hex("#8E9AAE")
@@ -53,15 +53,17 @@ var (
 	colChipBg       = s.LightDark(s.Hex("#ECEEF2"), s.Hex("#252830"))
 	colChipHover    = s.LightDark(s.Hex("#E1E4EB"), s.Hex("#2E323C"))
 	colLineSubtle   = s.LightDark(s.RGBA(23, 25, 28, 0.08), s.RGBA(255, 255, 255, 0.08))
-	colLineCard     = s.LightDark(s.RGBA(23, 25, 28, 0.11), s.RGBA(255, 255, 255, 0.10))
+	colLineCard     = s.LightDark(s.RGBA(23, 25, 28, 0.11), s.RGBA(255, 255, 255, 0.11))
 	colMediaInset   = s.LightDark(s.RGBA(0, 0, 0, 0.10), s.RGBA(255, 255, 255, 0.10))
-	colOverlayPill  = s.RGBA(14, 17, 22, 0.72)
+	colOverlayPill  = s.RGBA(14, 17, 22, 0.74)
 	colOverlayText  = s.Hex("#FFFFFF")
 	colDropScrim    = s.LightDark(s.RGBA(54, 75, 115, 0.10), s.RGBA(143, 176, 224, 0.14))
 	colWarningBg    = s.LightDark(s.Hex("#F9EFE0"), s.Hex("#352A1B"))
 	colWarningText  = s.LightDark(s.Hex("#8A540E"), s.Hex("#F0BE73"))
+	colPendingDot   = s.LightDark(s.Hex("#C97A16"), s.Hex("#EAB86C"))
 	colDangerSoft   = s.LightDark(s.Hex("#F9E7E4"), s.Hex("#3A201D"))
-	colMatchBg      = s.LightDark(s.Hex("#F5EDD1"), s.Hex("#39331B"))
+	colMatchBg      = s.LightDark(s.Hex("#F7E7B4"), s.Hex("#4A3F1C"))
+	colMatchText    = s.LightDark(s.Hex("#17191C"), s.Hex("#F7E8B5"))
 )
 
 // NewLightTheme 构建浅色原生主题（清晰亮度分层，正文对比度 > 12:1，次级文案 > 6.5:1）。

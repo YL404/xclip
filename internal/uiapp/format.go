@@ -277,3 +277,96 @@ func stripLeadingH1(text string) string {
 	}
 	return text
 }
+
+// bundleBadgeText 为包含多个附件的条目生成紧凑组合标识（纯多图已有右下角张数，不重复展示）。
+func bundleBadgeText(assets []core.Asset) string {
+	if len(assets) <= 1 {
+		return ""
+	}
+	allImages := true
+	hasCode := false
+	hasVideo := false
+	hasDoc := false
+	for _, item := range assets {
+		if item.Kind != "image" {
+			allImages = false
+		}
+		switch item.Kind {
+		case "code":
+			hasCode = true
+		case "video":
+			hasVideo = true
+		case "text":
+			hasDoc = true
+		}
+	}
+	if allImages {
+		return ""
+	}
+	p := primaryAsset(assets)
+	if hasCode && (p == nil || p.Kind != "code") {
+		return fmt.Sprintf("%d 文件 · 含代码", len(assets))
+	}
+	if hasVideo && (p == nil || p.Kind != "video") {
+		return fmt.Sprintf("%d 文件 · 含视频", len(assets))
+	}
+	if hasDoc && (p == nil || p.Kind != "text") {
+		return fmt.Sprintf("%d 文件 · 含文档", len(assets))
+	}
+	return fmt.Sprintf("%d 文件", len(assets))
+}
+
+type highlightSegment struct {
+	text  string
+	match bool
+}
+
+// splitHighlightSegments 按空白拆分检索词并在片段中标记所有大小写不敏感命中区间。
+func splitHighlightSegments(text, query string) []highlightSegment {
+	if text == "" {
+		return nil
+	}
+	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	if len(terms) == 0 {
+		return []highlightSegment{{text: text}}
+	}
+
+	lower := strings.ToLower(text)
+	// 若小写化导致字节长度与原文不一致，安全退回整段文本避免切分越界。
+	if len(lower) != len(text) {
+		return []highlightSegment{{text: text}}
+	}
+
+	marks := make([]bool, len(text))
+	for _, term := range terms {
+		if term == "" {
+			continue
+		}
+		start := 0
+		for start < len(lower) {
+			idx := strings.Index(lower[start:], term)
+			if idx < 0 {
+				break
+			}
+			from := start + idx
+			to := from + len(term)
+			for i := from; i < to && i < len(marks); i++ {
+				marks[i] = true
+			}
+			start = to
+		}
+	}
+
+	segs := make([]highlightSegment, 0, 8)
+	curStart := 0
+	curMatch := marks[0]
+	for i := 1; i < len(text); i++ {
+		if marks[i] != curMatch {
+			segs = append(segs, highlightSegment{text: text[curStart:i], match: curMatch})
+			curStart = i
+			curMatch = marks[i]
+		}
+	}
+	segs = append(segs, highlightSegment{text: text[curStart:], match: curMatch})
+	return segs
+}
